@@ -4,7 +4,7 @@ import { PieChart, Pie, Cell, LineChart, Line, XAxis, YAxis, CartesianGrid, Tool
 import API_URL from '../config/api'
 import { useTheme } from '../context/ThemeContext'
 import { useToast } from '../context/ToastContext'
-import { getCache, setCache } from '../utils/cache'
+import { getCache, setCache, prefetchAppData } from '../utils/cache'
 
 const FINANCE_QUOTES = [
   { text: "Do not save what is left after spending, but spend what is left after saving.", author: "Warren Buffett" },
@@ -146,8 +146,13 @@ export default function Dashboard({ setIsAuthenticated }) {
         vaults: nextVaults,
         customCategories: customCats
       })
+      setCache('budgets', nextBudgetGoals)
+      setCache('vaults', nextVaults)
+      setCache('customCategories', customCats)
+      setCache('txStats', statsData)
 
       setLoading(false)
+      prefetchAppData(token)
     } catch (error) {
       console.error(error)
       setLoading(false)

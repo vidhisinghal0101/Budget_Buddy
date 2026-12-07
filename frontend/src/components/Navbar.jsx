@@ -152,10 +152,10 @@ export default function Navbar({ setIsAuthenticated }) {
                 key={item.path}
                 type="button"
                 onClick={() => navigate(item.path)}
-                className={`group flex items-center gap-3 p-3.5 rounded-2xl border backdrop-blur-xl transition-all duration-200 text-left ${
+                className={`group flex items-center gap-3 p-3.5 rounded-2xl border transition-all duration-150 text-left ${
                   active
                     ? 'bg-primary text-white border-primary shadow-xl shadow-primary/25 -translate-y-0.5'
-                    : 'bg-surface/80 text-main border-main/70 shadow-[0_8px_24px_-8px_rgba(0,0,0,0.25)] hover:-translate-y-1 hover:border-primary/40 hover:bg-surface'
+                    : 'bg-surface/95 text-main border-main/70 shadow-[0_8px_24px_-8px_rgba(0,0,0,0.25)] hover:-translate-y-0.5 hover:border-primary/40 hover:bg-surface'
                 }`}
               >
                 <div

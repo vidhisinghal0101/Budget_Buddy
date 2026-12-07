@@ -64,6 +64,7 @@ export default function Transactions({ setIsAuthenticated }) {
       if (res.ok) {
         const data = await res.json()
         setCustomCategories(data || [])
+        setCache('customCategories', data || [])
       }
     } catch {}
   }
@@ -78,6 +79,7 @@ export default function Transactions({ setIsAuthenticated }) {
       if (res.ok) {
         const data = await res.json()
         setRecurringRules(data || [])
+        setCache('recurringRules', data || [])
       }
     } catch {}
   }
@@ -180,6 +182,7 @@ export default function Transactions({ setIsAuthenticated }) {
       }
       const data = await response.json()
       setStats(data)
+      setCache('txStats', data)
     } catch (error) {
       console.error(error)
     }

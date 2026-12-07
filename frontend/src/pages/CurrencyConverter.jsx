@@ -1,5 +1,6 @@
 import { useState, useEffect, useRef } from 'react'
 import { useTheme } from '../context/ThemeContext'
+import { getCache, setCache } from '../utils/cache'
 
 // Searchable currency dropdown
 function CurrencySelect({ value, onChange, label }) {
@@ -248,16 +249,18 @@ export default function CurrencyConverter({ setIsAuthenticated }) {
 
   const [fromCurrency, setFromCurrency] = useState('USD')
   const [toCurrency, setToCurrency] = useState('INR')
+  const cachedRates = getCache(`fx_${fromCurrency}`)
   const [amount, setAmount] = useState('1')
-  const [result, setResult] = useState(null)
-  const [rate, setRate] = useState(null)
+  const [result, setResult] = useState(() => (cachedRates?.['INR'] ? cachedRates['INR'].toFixed(4) : null))
+  const [rate, setRate] = useState(() => cachedRates?.['INR'] || null)
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState('')
   const [lastUpdated, setLastUpdated] = useState(null)
-  const [allRates, setAllRates] = useState({})
+  const [allRates, setAllRates] = useState(cachedRates || {})
 
   const fetchRates = async () => {
-    setLoading(true)
+    const cached = getCache(`fx_${fromCurrency}`)
+    if (!cached) setLoading(true)
     setError('')
     try {
       const res = await fetch(`https://open.er-api.com/v6/latest/${fromCurrency}`)
@@ -265,6 +268,7 @@ export default function CurrencyConverter({ setIsAuthenticated }) {
       const data = await res.json()
       if (data.result === 'error') throw new Error(data['error-type'] || 'API error')
       setAllRates(data.rates)
+      setCache(`fx_${fromCurrency}`, data.rates)
       const fetchedRate = fromCurrency === toCurrency ? 1 : data.rates[toCurrency]
       if (!fetchedRate) throw new Error(`Rate for ${toCurrency} not available`)
       setRate(fetchedRate)
