@@ -2,9 +2,9 @@ import { useNavigate } from 'react-router-dom'
 import { useEffect, useState } from 'react'
 import { PieChart, Pie, Cell, LineChart, Line, XAxis, YAxis, CartesianGrid, Tooltip, Legend, ResponsiveContainer } from 'recharts'
 import API_URL from '../config/api'
-import Navbar from '../components/Navbar'
 import { useTheme } from '../context/ThemeContext'
 import { useToast } from '../context/ToastContext'
+import { getCache, setCache } from '../utils/cache'
 
 const FINANCE_QUOTES = [
   { text: "Do not save what is left after spending, but spend what is left after saving.", author: "Warren Buffett" },
@@ -22,15 +22,16 @@ export default function Dashboard({ setIsAuthenticated }) {
   const navigate = useNavigate()
   const { colorTheme, currency } = useTheme()
   const { showToast } = useToast()
+  const cachedDashboard = getCache('dashboard')
   const [user, setUser] = useState(null)
-  const [stats, setStats] = useState(null)
-  const [recentTransactions, setRecentTransactions] = useState([])
-  const [categoryData, setCategoryData] = useState([])
-  const [monthlyData, setMonthlyData] = useState([])
-  const [budgetGoals, setBudgetGoals] = useState([])
-  const [vaults, setVaults] = useState([])
-  const [customCategories, setCustomCategories] = useState([])
-  const [loading, setLoading] = useState(true)
+  const [stats, setStats] = useState(cachedDashboard?.stats || null)
+  const [recentTransactions, setRecentTransactions] = useState(cachedDashboard?.recentTransactions || [])
+  const [categoryData, setCategoryData] = useState(cachedDashboard?.categoryData || [])
+  const [monthlyData, setMonthlyData] = useState(cachedDashboard?.monthlyData || [])
+  const [budgetGoals, setBudgetGoals] = useState(cachedDashboard?.budgetGoals || [])
+  const [vaults, setVaults] = useState(cachedDashboard?.vaults || [])
+  const [customCategories, setCustomCategories] = useState(cachedDashboard?.customCategories || [])
+  const [loading, setLoading] = useState(!cachedDashboard)
 
   const TRANSACTION_CATEGORIES = [...new Set([...DEFAULT_TRANSACTION_CATEGORIES, ...customCategories.map(c => c.name)])]
   const BUDGET_CATEGORIES = [...new Set([...DEFAULT_BUDGET_CATEGORIES, ...customCategories.map(c => c.name)])]
@@ -110,9 +111,10 @@ export default function Dashboard({ setIsAuthenticated }) {
       const [statsData, transData, categoryData, monthlyData, budgetData, vaultsData] = await Promise.all(
         responses.map(res => res.json())
       )
+      let customCats = []
       if (catRes.ok) {
-        const customCats = await catRes.json()
-        setCustomCategories(customCats || [])
+        customCats = (await catRes.json()) || []
+        setCustomCategories(customCats)
       }
 
       if (!statsRes.ok) throw new Error(statsData?.error || 'Failed to fetch stats')
@@ -122,12 +124,28 @@ export default function Dashboard({ setIsAuthenticated }) {
       if (!budgetRes.ok) throw new Error(budgetData?.error || 'Failed to fetch budget goals')
       if (!vaultsRes.ok) throw new Error(vaultsData?.error || 'Failed to fetch savings vaults')
 
+      const nextTransactions = transData.transactions || []
+      const nextCategoryData = categoryData || []
+      const nextMonthlyData = monthlyData || []
+      const nextBudgetGoals = budgetData || []
+      const nextVaults = vaultsData || []
+
       setStats(statsData)
-      setRecentTransactions(transData.transactions || [])
-      setCategoryData(categoryData || [])
-      setMonthlyData(monthlyData || [])
-      setBudgetGoals(budgetData || [])
-      setVaults(vaultsData || [])
+      setRecentTransactions(nextTransactions)
+      setCategoryData(nextCategoryData)
+      setMonthlyData(nextMonthlyData)
+      setBudgetGoals(nextBudgetGoals)
+      setVaults(nextVaults)
+
+      setCache('dashboard', {
+        stats: statsData,
+        recentTransactions: nextTransactions,
+        categoryData: nextCategoryData,
+        monthlyData: nextMonthlyData,
+        budgetGoals: nextBudgetGoals,
+        vaults: nextVaults,
+        customCategories: customCats
+      })
 
       setLoading(false)
     } catch (error) {
@@ -278,7 +296,6 @@ export default function Dashboard({ setIsAuthenticated }) {
 
   return (
     <div className="min-h-screen pb-16">
-      <Navbar setIsAuthenticated={setIsAuthenticated} />
 
       {loading ? (
         <main className="max-w-7xl mx-auto px-6 lg:px-8 pt-20">

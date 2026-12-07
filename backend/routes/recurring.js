@@ -16,8 +16,18 @@ function advanceDate(date, frequency) {
   return next;
 }
 
+const lastProcessedAt = new Map();
+const RECURRING_CHECK_TTL_MS = 60 * 1000; // 60s cooldown per user
+
 // Process any due recurring transactions for a user
-export async function processDueRecurring(userId) {
+export async function processDueRecurring(userId, force = false) {
+  const nowMs = Date.now();
+  const prev = lastProcessedAt.get(userId) || 0;
+  if (!force && nowMs - prev < RECURRING_CHECK_TTL_MS) {
+    return;
+  }
+  lastProcessedAt.set(userId, nowMs);
+
   const now = new Date();
   const dueItems = await prisma.recurringTransaction.findMany({
     where: {
@@ -105,7 +115,7 @@ router.post('/', authenticateToken, async (req, res) => {
     });
 
     // If start date is today or in the past, generate the initial transaction now
-    await processDueRecurring(req.user.userId);
+    await processDueRecurring(req.user.userId, true);
 
     const updated = await prisma.recurringTransaction.findUnique({ where: { id: item.id } });
     res.status(201).json(updated || item);

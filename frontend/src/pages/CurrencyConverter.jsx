@@ -1,5 +1,4 @@
 import { useState, useEffect, useRef } from 'react'
-import Navbar from '../components/Navbar'
 import { useTheme } from '../context/ThemeContext'
 
 // Searchable currency dropdown
@@ -310,7 +309,6 @@ export default function CurrencyConverter({ setIsAuthenticated }) {
 
   return (
     <div className="min-h-screen">
-      <Navbar setIsAuthenticated={setIsAuthenticated} />
 
       <main className="max-w-4xl mx-auto px-4 sm:px-6 lg:px-8 py-10">
         {/* Header */}

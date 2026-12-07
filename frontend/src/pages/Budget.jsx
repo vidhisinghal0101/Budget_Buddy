@@ -1,17 +1,18 @@
 import { useState, useEffect } from 'react'
 import { useNavigate } from 'react-router-dom'
 import API_URL from '../config/api'
-import Navbar from '../components/Navbar'
 import { useTheme } from '../context/ThemeContext'
 import { useToast } from '../context/ToastContext'
+import { getCache, setCache } from '../utils/cache'
 
 export default function Budget({ setIsAuthenticated }) {
   const navigate = useNavigate()
   const { currency } = useTheme()
   const { showToast } = useToast()
-  const [budgets, setBudgets] = useState([])
-  const [customCategories, setCustomCategories] = useState([])
-  const [loading, setLoading] = useState(true)
+  const cachedBudgets = getCache('budgets')
+  const [budgets, setBudgets] = useState(cachedBudgets || [])
+  const [customCategories, setCustomCategories] = useState(getCache('customCategories') || [])
+  const [loading, setLoading] = useState(!cachedBudgets)
   const [showModal, setShowModal] = useState(false)
   const [editingId, setEditingId] = useState(null)
   const [formError, setFormError] = useState('')
@@ -66,6 +67,7 @@ export default function Budget({ setIsAuthenticated }) {
       }
       const data = await response.json()
       setBudgets(data)
+      setCache('budgets', data)
       setLoading(false)
     } catch (error) {
       console.error(error)
@@ -154,7 +156,6 @@ export default function Budget({ setIsAuthenticated }) {
 
   return (
     <div className="min-h-screen pb-16">
-      <Navbar setIsAuthenticated={setIsAuthenticated} />
 
       {loading ? (
         <main className="max-w-7xl mx-auto px-6 lg:px-8 pt-20">

@@ -7,32 +7,32 @@ const router = express.Router();
 // GET all budget goals with current spending
 router.get('/', authenticateToken, async (req, res) => {
   try {
-    const budgets = await prisma.budget.findMany({
-      where: { userId: req.user.userId }
+    const monthStart = new Date(new Date().getFullYear(), new Date().getMonth(), 1);
+
+    const [budgets, spendingByCategory] = await Promise.all([
+      prisma.budget.findMany({
+        where: { userId: req.user.userId }
+      }),
+      prisma.transaction.groupBy({
+        by: ['category'],
+        where: {
+          userId: req.user.userId,
+          type: 'expense',
+          date: { gte: monthStart }
+        },
+        _sum: { amount: true }
+      })
+    ]);
+
+    const spentMap = {};
+    spendingByCategory.forEach((row) => {
+      spentMap[row.category] = row._sum.amount || 0;
     });
 
-    // Calculate current spending for each category
-    const budgetsWithSpending = await Promise.all(
-      budgets.map(async (budget) => {
-        const transactions = await prisma.transaction.findMany({
-          where: {
-            userId: req.user.userId,
-            category: budget.category,
-            type: 'expense',
-            date: {
-              gte: new Date(new Date().getFullYear(), new Date().getMonth(), 1)
-            }
-          }
-        });
-
-        const spent = transactions.reduce((sum, t) => sum + t.amount, 0);
-
-        return {
-          ...budget,
-          spent
-        };
-      })
-    );
+    const budgetsWithSpending = budgets.map((budget) => ({
+      ...budget,
+      spent: spentMap[budget.category] || 0
+    }));
 
     res.json(budgetsWithSpending);
   } catch (error) {

@@ -1,19 +1,20 @@
 import { useState, useEffect } from 'react'
 import { useNavigate } from 'react-router-dom'
 import API_URL from '../config/api'
-import Navbar from '../components/Navbar'
 import { useTheme } from '../context/ThemeContext'
 import { useToast } from '../context/ToastContext'
+import { getCache, setCache } from '../utils/cache'
 
 export default function Transactions({ setIsAuthenticated }) {
   const navigate = useNavigate()
   const { currency } = useTheme()
   const { showToast } = useToast()
-  const [transactions, setTransactions] = useState([])
-  const [recurringRules, setRecurringRules] = useState([])
-  const [customCategories, setCustomCategories] = useState([])
-  const [stats, setStats] = useState(null)
-  const [loading, setLoading] = useState(true)
+  const cachedTx = getCache('transactions_default')
+  const [transactions, setTransactions] = useState(cachedTx?.transactions || [])
+  const [recurringRules, setRecurringRules] = useState(getCache('recurringRules') || [])
+  const [customCategories, setCustomCategories] = useState(getCache('customCategories') || [])
+  const [stats, setStats] = useState(getCache('txStats') || null)
+  const [loading, setLoading] = useState(!cachedTx)
   const [showModal, setShowModal] = useState(false)
   const [editingId, setEditingId] = useState(null)
   const [deleteId, setDeleteId] = useState(null)
@@ -153,8 +154,12 @@ export default function Transactions({ setIsAuthenticated }) {
         return
       }
       const data = await response.json()
-      setTransactions(data.transactions || [])
+      const list = data.transactions || []
+      setTransactions(list)
       setPagination(data.pagination)
+      if (!search && !minAmount && !maxAmount && !typeFilter && !categoryFilter && page === 1) {
+        setCache('transactions_default', { transactions: list, pagination: data.pagination })
+      }
       setLoading(false)
     } catch (error) {
       console.error(error)
@@ -286,7 +291,6 @@ export default function Transactions({ setIsAuthenticated }) {
 
   return (
     <div className="min-h-screen pb-16">
-      <Navbar setIsAuthenticated={setIsAuthenticated} />
 
       {loading ? (
         <main className="max-w-7xl mx-auto px-6 lg:px-8 pt-20">

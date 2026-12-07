@@ -1,9 +1,9 @@
 import { useState, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
 import API_URL from '../config/api';
-import Navbar from '../components/Navbar';
 import { useTheme } from '../context/ThemeContext';
 import { useToast } from '../context/ToastContext';
+import { getCache, setCache } from '../utils/cache';
 
 const COLOR_OPTIONS = [
   '#8b5cf6',
@@ -21,19 +21,15 @@ export default function Settings({ setIsAuthenticated }) {
   const { currency } = useTheme();
   const { showToast } = useToast();
 
-  const [loading, setLoading] = useState(true);
-  const [email, setEmail] = useState('');
-  const [name, setName] = useState('');
-  const [salary, setSalary] = useState('');
+  const cachedSettings = getCache('settings');
+  const [loading, setLoading] = useState(!cachedSettings);
+  const [email, setEmail] = useState(cachedSettings?.email || '');
+  const [name, setName] = useState(cachedSettings?.name || '');
+  const [salary, setSalary] = useState(cachedSettings?.salary || '');
   const [savingProfile, setSavingProfile] = useState(false);
 
-  // Security PIN state
-  const [currentPassword, setCurrentPassword] = useState('');
-  const [newPin, setNewPin] = useState('');
-  const [savingPin, setSavingPin] = useState(false);
-
   // Custom Categories state
-  const [categories, setCategories] = useState([]);
+  const [categories, setCategories] = useState(cachedSettings?.categories || []);
   const [catName, setCatName] = useState('');
   const [catType, setCatType] = useState('expense');
   const [catColor, setCatColor] = useState(COLOR_OPTIONS[0]);
@@ -72,17 +68,33 @@ export default function Settings({ setIsAuthenticated }) {
         return;
       }
 
+      let nextEmail = email;
+      let nextName = name;
+      let nextSalary = salary;
+      let nextCategories = categories;
+
       if (meRes.ok) {
         const userData = await meRes.json();
-        setEmail(userData.email || '');
-        setName(userData.name || '');
-        setSalary(userData.salary != null ? String(userData.salary) : '');
+        nextEmail = userData.email || '';
+        nextName = userData.name || '';
+        nextSalary = userData.salary != null ? String(userData.salary) : '';
+        setEmail(nextEmail);
+        setName(nextName);
+        setSalary(nextSalary);
       }
 
       if (catRes.ok) {
-        const catData = await catRes.json();
-        setCategories(catData || []);
+        nextCategories = (await catRes.json()) || [];
+        setCategories(nextCategories);
       }
+
+      setCache('settings', {
+        email: nextEmail,
+        name: nextName,
+        salary: nextSalary,
+        categories: nextCategories
+      });
+      setCache('customCategories', nextCategories);
     } catch (error) {
       console.error(error);
       showToast('Failed to load settings', 'error');
@@ -220,7 +232,6 @@ export default function Settings({ setIsAuthenticated }) {
 
   return (
     <div className="min-h-screen pb-16">
-      <Navbar setIsAuthenticated={setIsAuthenticated} />
 
       {loading ? (
         <main className="max-w-5xl mx-auto px-4 sm:px-6 lg:px-8 pt-20">

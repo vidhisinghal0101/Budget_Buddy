@@ -1,4 +1,4 @@
-import { BrowserRouter as Router, Routes, Route, Navigate } from 'react-router-dom'
+import { BrowserRouter as Router, Routes, Route, Navigate, Outlet } from 'react-router-dom'
 import { useState, useEffect } from 'react'
 import Login from './pages/Login'
 import Signup from './pages/Signup'
@@ -13,6 +13,17 @@ import Savings from './pages/Savings'
 import Settings from './pages/Settings'
 import Landing from './pages/Landing'
 import AIChatbot from './components/AIChatbot'
+import Navbar from './components/Navbar'
+
+// Keep Navbar mounted once across tab switches so it never flickers or re-renders
+function AuthenticatedLayout({ setIsAuthenticated }) {
+  return (
+    <>
+      <Navbar setIsAuthenticated={setIsAuthenticated} />
+      <Outlet />
+    </>
+  )
+}
 
 function App() {
   const [isAuthenticated, setIsAuthenticated] = useState(() => {
@@ -50,30 +61,19 @@ function App() {
           path="/onboarding"
           element={isAuthenticated ? <Onboarding setIsAuthenticated={setIsAuthenticated} /> : <Navigate to="/login" replace />}
         />
-        <Route 
-          path="/dashboard" 
-          element={isAuthenticated ? <Dashboard setIsAuthenticated={setIsAuthenticated} /> : <Navigate to="/" replace />} 
-        />
-        <Route 
-          path="/transactions" 
-          element={isAuthenticated ? <Transactions setIsAuthenticated={setIsAuthenticated} /> : <Navigate to="/" replace />} 
-        />
-        <Route 
-          path="/budget" 
-          element={isAuthenticated ? <Budget setIsAuthenticated={setIsAuthenticated} /> : <Navigate to="/" replace />} 
-        />
-        <Route 
-          path="/savings" 
-          element={isAuthenticated ? <Savings setIsAuthenticated={setIsAuthenticated} /> : <Navigate to="/" replace />} 
-        />
-        <Route 
-          path="/converter" 
-          element={isAuthenticated ? <CurrencyConverter setIsAuthenticated={setIsAuthenticated} /> : <Navigate to="/" replace />} 
-        />
-        <Route 
-          path="/settings" 
-          element={isAuthenticated ? <Settings setIsAuthenticated={setIsAuthenticated} /> : <Navigate to="/" replace />} 
-        />
+
+        {/* Shared Navbar layout for instant tab switching */}
+        <Route
+          element={isAuthenticated ? <AuthenticatedLayout setIsAuthenticated={setIsAuthenticated} /> : <Navigate to="/" replace />}
+        >
+          <Route path="/dashboard" element={<Dashboard setIsAuthenticated={setIsAuthenticated} />} />
+          <Route path="/transactions" element={<Transactions setIsAuthenticated={setIsAuthenticated} />} />
+          <Route path="/budget" element={<Budget setIsAuthenticated={setIsAuthenticated} />} />
+          <Route path="/savings" element={<Savings setIsAuthenticated={setIsAuthenticated} />} />
+          <Route path="/converter" element={<CurrencyConverter setIsAuthenticated={setIsAuthenticated} />} />
+          <Route path="/settings" element={<Settings setIsAuthenticated={setIsAuthenticated} />} />
+        </Route>
+
         <Route path="/" element={isAuthenticated ? <Navigate to="/dashboard" replace /> : <Landing />} />
         <Route path="*" element={<Navigate to="/" replace />} />
       </Routes>

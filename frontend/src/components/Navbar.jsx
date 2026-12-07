@@ -2,6 +2,7 @@ import { useNavigate, useLocation } from 'react-router-dom';
 import API_URL from '../config/api';
 import ThemeSelector from './ThemeSelector';
 import { useTheme } from '../context/ThemeContext';
+import { clearCache } from '../utils/cache';
 
 const NAV_ITEMS = [
   {
@@ -85,6 +86,7 @@ export default function Navbar({ setIsAuthenticated }) {
     } catch {
       // Proceed with local cleanup even if request fails
     }
+    clearCache();
     localStorage.removeItem('token');
     localStorage.removeItem('user');
     setIsAuthenticated?.(false);

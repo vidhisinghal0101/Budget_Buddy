@@ -1,14 +1,15 @@
 import { useState, useEffect } from 'react'
 import { useNavigate } from 'react-router-dom'
 import API_URL from '../config/api'
-import Navbar from '../components/Navbar'
 import { useTheme } from '../context/ThemeContext'
 import { useToast } from '../context/ToastContext'
+import { getCache, setCache } from '../utils/cache'
 
 export default function Savings({ setIsAuthenticated }) {
   const { showToast } = useToast()
-  const [vaults, setVaults] = useState([])
-  const [loading, setLoading] = useState(true)
+  const cachedVaults = getCache('vaults')
+  const [vaults, setVaults] = useState(cachedVaults || [])
+  const [loading, setLoading] = useState(!cachedVaults)
   const [error, setError] = useState('')
   const [showModal, setShowModal] = useState(false)
   const [modalMode, setModalMode] = useState('create') // 'create' or 'edit'
@@ -69,7 +70,9 @@ export default function Savings({ setIsAuthenticated }) {
       const data = await res.json()
       if (!res.ok) throw new Error(data?.error || 'Failed to fetch vaults')
       
-      setVaults(data || [])
+      const list = data || []
+      setVaults(list)
+      setCache('vaults', list)
     } catch (err) {
       setError(err.message)
     } finally {
@@ -204,7 +207,6 @@ export default function Savings({ setIsAuthenticated }) {
 
   return (
     <div className="min-h-screen pb-16">
-      <Navbar setIsAuthenticated={setIsAuthenticated} />
 
       {loading ? (
         <main className="max-w-7xl mx-auto px-6 lg:px-8 pt-20">
