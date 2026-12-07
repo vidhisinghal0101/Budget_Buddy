@@ -1,35 +1,69 @@
 import { useState, useEffect } from 'react'
-import { useNavigate, useLocation } from 'react-router-dom'
+import { useNavigate } from 'react-router-dom'
 import API_URL from '../config/api'
-import ThemeSelector from '../components/ThemeSelector'
+import Navbar from '../components/Navbar'
 import { useTheme } from '../context/ThemeContext'
+import { useToast } from '../context/ToastContext'
 
-export default function Budget() {
+export default function Budget({ setIsAuthenticated }) {
   const navigate = useNavigate()
-  const location = useLocation()
-  const isActive = (path) => location.pathname === path
   const { currency } = useTheme()
+  const { showToast } = useToast()
   const [budgets, setBudgets] = useState([])
+  const [customCategories, setCustomCategories] = useState([])
   const [loading, setLoading] = useState(true)
   const [showModal, setShowModal] = useState(false)
   const [editingId, setEditingId] = useState(null)
+  const [formError, setFormError] = useState('')
+  const [deleteId, setDeleteId] = useState(null)
   const [formData, setFormData] = useState({
     category: '',
     limit: ''
   })
 
-  const categories = ['Food', 'Transport', 'Bills', 'Shopping', 'Entertainment', 'Healthcare', 'Other']
+  const defaultCategories = ['Food', 'Transport', 'Bills', 'Shopping', 'Entertainment', 'Healthcare', 'Other']
+  const categories = [...new Set([...defaultCategories, ...customCategories.map(c => c.name)])]
 
   useEffect(() => {
     fetchBudgets()
+    fetchCustomCategories()
   }, [])
+
+  const fetchCustomCategories = async () => {
+    try {
+      const token = localStorage.getItem('token')
+      const res = await fetch(`${API_URL}/api/category`, {
+        headers: { Authorization: `Bearer ${token}` },
+        credentials: 'include'
+      })
+      if (res.ok) {
+        const data = await res.json()
+        setCustomCategories(data || [])
+      }
+    } catch {}
+  }
+
+  const handleLogout = () => {
+    localStorage.removeItem('token')
+    localStorage.removeItem('user')
+    setIsAuthenticated?.(false)
+    navigate('/')
+  }
 
   const fetchBudgets = async () => {
     try {
       const token = localStorage.getItem('token')
+      if (!token) {
+        handleLogout()
+        return
+      }
       const response = await fetch(`${API_URL}/api/budget`, {
         headers: { Authorization: `Bearer ${token}` }
       })
+      if (response.status === 401 || response.status === 403) {
+        handleLogout()
+        return
+      }
       const data = await response.json()
       setBudgets(data)
       setLoading(false)
@@ -41,6 +75,7 @@ export default function Budget() {
 
   const handleSubmit = async (e) => {
     e.preventDefault()
+    setFormError('')
     try {
       const token = localStorage.getItem('token')
       const url = editingId
@@ -59,29 +94,38 @@ export default function Budget() {
       if (response.ok) {
         setShowModal(false)
         setEditingId(null)
+        setFormError('')
         setFormData({ category: '', limit: '' })
+        showToast(editingId ? 'Budget updated' : 'Budget goal created')
         fetchBudgets()
       } else {
         const error = await response.json()
-        alert(error.error || 'Failed to save budget')
+        setFormError(error.error || 'Failed to save budget')
       }
     } catch (error) {
       console.error(error)
-      alert('Failed to save budget')
+      setFormError('Failed to save budget')
     }
   }
 
-  const handleDelete = async (id) => {
-    if (!confirm('Delete this budget goal?')) return
+  const handleDelete = (id) => {
+    setDeleteId(id)
+  }
+
+  const confirmDelete = async () => {
+    if (!deleteId) return
     try {
       const token = localStorage.getItem('token')
-      await fetch(`${API_URL}/api/budget/${id}`, {
+      await fetch(`${API_URL}/api/budget/${deleteId}`, {
         method: 'DELETE',
         headers: { Authorization: `Bearer ${token}` }
       })
+      setDeleteId(null)
+      showToast('Budget goal deleted')
       fetchBudgets()
     } catch (error) {
       console.error(error)
+      setDeleteId(null)
     }
   }
 
@@ -110,73 +154,7 @@ export default function Budget() {
 
   return (
     <div className="min-h-screen pb-16">
-      <nav className="sticky top-0 z-40 bg-surface/90 backdrop-blur-md border-b border-main/80 shadow-sm transition-all duration-300">
-        <div className="max-w-7xl mx-auto px-6 lg:px-8">
-          <div className="flex justify-between items-center h-16">
-            <div className="flex items-center space-x-3">
-              <div className="w-9 h-9 bg-primary rounded-xl flex items-center justify-center shadow-lg shadow-primary/20">
-                <span className="text-white font-bold text-lg">{currency.symbol}</span>
-              </div>
-              <span className="text-lg font-semibold tracking-tight text-main">Budget Buddy</span>
-            </div>
-            <div className="flex items-center space-x-6">
-              <div className="flex items-center space-x-1">
-                <button
-                  onClick={() => navigate('/dashboard')}
-                  className={`px-3.5 py-1.5 rounded-lg text-sm transition-all duration-300 font-semibold border-b-2 ${
-                    isActive('/dashboard') || isActive('/')
-                      ? 'text-primary font-bold border-primary'
-                      : 'text-main hover:text-muted hover:bg-main/5 border-transparent'
-                  }`}
-                >
-                  Dashboard
-                </button>
-                <button
-                  onClick={() => navigate('/transactions')}
-                  className={`px-3.5 py-1.5 rounded-lg text-sm transition-all duration-300 font-semibold border-b-2 ${
-                    isActive('/transactions')
-                      ? 'text-primary font-bold border-primary'
-                      : 'text-main hover:text-muted hover:bg-main/5 border-transparent'
-                  }`}
-                >
-                  Transactions
-                </button>
-                <button
-                  onClick={() => navigate('/budget')}
-                  className={`px-3.5 py-1.5 rounded-lg text-sm transition-all duration-300 font-semibold border-b-2 ${
-                    isActive('/budget')
-                      ? 'text-primary font-bold border-primary'
-                      : 'text-main hover:text-muted hover:bg-main/5 border-transparent'
-                  }`}
-                >
-                  Budget
-                </button>
-                <button
-                  onClick={() => navigate('/converter')}
-                  className={`px-3.5 py-1.5 rounded-lg text-sm transition-all duration-300 font-semibold border-b-2 ${
-                    isActive('/converter')
-                      ? 'text-primary font-bold border-primary'
-                      : 'text-main hover:text-muted hover:bg-main/5 border-transparent'
-                  }`}
-                >
-                  Converter
-                </button>
-                <button
-                  onClick={() => navigate('/savings')}
-                  className={`px-3.5 py-1.5 rounded-lg text-sm transition-all duration-300 font-semibold border-b-2 ${
-                    isActive('/savings')
-                      ? 'text-primary font-bold border-primary'
-                      : 'text-main hover:text-muted hover:bg-main/5 border-transparent'
-                  }`}
-                >
-                  Vaults
-                </button>
-              </div>
-              <ThemeSelector />
-            </div>
-          </div>
-        </div>
-      </nav>
+      <Navbar setIsAuthenticated={setIsAuthenticated} />
 
       {loading ? (
         <main className="max-w-7xl mx-auto px-6 lg:px-8 pt-20">
@@ -315,6 +293,11 @@ export default function Budget() {
         <div className="fixed inset-0 bg-black bg-opacity-60 backdrop-blur-sm flex items-center justify-center p-4 z-50">
           <div className="glass-card p-8 max-w-md w-full shadow-2xl animate-in fade-in zoom-in duration-200">
             <h2 className="text-2xl font-bold mb-6 text-main">{editingId ? 'Edit' : 'Create'} Budget Goal</h2>
+            {formError && (
+              <div className="mb-4 bg-expense/10 border border-expense/30 text-expense px-4 py-3 rounded-xl text-sm font-medium">
+                {formError}
+              </div>
+            )}
             <form onSubmit={handleSubmit} className="space-y-6">
               <div>
                 <label className="block text-sm font-medium text-muted mb-2">Category</label>
@@ -369,6 +352,7 @@ export default function Budget() {
                   onClick={() => {
                     setShowModal(false)
                     setEditingId(null)
+                    setFormError('')
                   }}
                   className="flex-1 bg-gray-200 dark:bg-gray-700 text-main py-3 rounded-xl hover:bg-gray-300 dark:hover:bg-gray-600 transition-colors font-bold"
                 >
@@ -376,6 +360,32 @@ export default function Budget() {
                 </button>
               </div>
             </form>
+          </div>
+        </div>
+      )}
+
+      {/* Delete Confirmation Modal */}
+      {deleteId && (
+        <div className="fixed inset-0 bg-black bg-opacity-60 backdrop-blur-sm flex items-center justify-center p-4 z-50">
+          <div className="glass-card p-6 max-w-sm w-full shadow-2xl">
+            <h3 className="text-lg font-bold text-main mb-2">Delete Budget Goal</h3>
+            <p className="text-sm text-muted mb-6">Are you sure you want to remove this budget goal?</p>
+            <div className="flex space-x-3">
+              <button
+                type="button"
+                onClick={() => setDeleteId(null)}
+                className="flex-1 py-2.5 rounded-xl border border-main text-muted hover:text-main hover:bg-main/5 transition-all text-sm font-semibold"
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                onClick={confirmDelete}
+                className="flex-1 py-2.5 rounded-xl bg-red-600 text-white hover:bg-red-700 transition-all text-sm font-bold"
+              >
+                Delete
+              </button>
+            </div>
           </div>
         </div>
       )}

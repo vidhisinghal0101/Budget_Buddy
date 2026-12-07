@@ -1,10 +1,12 @@
 import { useState, useEffect } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { useTheme } from '../context/ThemeContext'
+import { useToast } from '../context/ToastContext'
 import API_URL from '../config/api'
 
 export default function Onboarding({ setIsAuthenticated }) {
   const navigate = useNavigate()
+  const { showToast } = useToast()
   const { currency, changeCurrency, CURRENCIES } = useTheme()
   const [step, setStep] = useState(1)
   const [loading, setLoading] = useState(false)
@@ -48,6 +50,7 @@ export default function Onboarding({ setIsAuthenticated }) {
           'Content-Type': 'application/json',
           Authorization: `Bearer ${token}`
         },
+        credentials: 'include',
         body: JSON.stringify({ 
           salary: parseFloat(salary),
           onboardingComplete: true 
@@ -58,7 +61,7 @@ export default function Onboarding({ setIsAuthenticated }) {
 
       // Update local storage user
       const userData = await userRes.json()
-      localStorage.setItem('user', JSON.stringify({ ...JSON.parse(localStorage.getItem('user')), ...userData }))
+      localStorage.setItem('user', JSON.stringify({ ...JSON.parse(localStorage.getItem('user') || '{}'), ...userData }))
 
       // 2. Create initial budgets
       for (const [category, limit] of Object.entries(budgets)) {
@@ -70,6 +73,7 @@ export default function Onboarding({ setIsAuthenticated }) {
             'Content-Type': 'application/json',
             Authorization: `Bearer ${token}`
           },
+          credentials: 'include',
           body: JSON.stringify({
             category,
             limit: parseFloat(limit),
@@ -79,6 +83,7 @@ export default function Onboarding({ setIsAuthenticated }) {
         })
       }
 
+      showToast('Setup complete! Welcome to Budget Buddy.')
       navigate('/dashboard')
     } catch (err) {
       setError(err.message)

@@ -8,21 +8,23 @@ datasource db {
 }
 
 model User {
-  id                 String        @id @default(cuid())
-  email              String        @unique
-  password           String
-  name               String?
-  role               String        @default("user")
-  salary             Float?
-  pin                String?
-  onboardingComplete Boolean       @default(false)
-  resetPasswordToken String?
-  resetPasswordExpires DateTime?
-  createdAt          DateTime      @default(now())
-  updatedAt          DateTime      @updatedAt
-  transactions       Transaction[]
-  budgets            Budget[]
-  savingsGoals       SavingsGoal[]
+  id                    String                 @id @default(cuid())
+  email                 String                 @unique
+  password              String
+  name                  String?
+  role                  String                 @default("user")
+  salary                Float?
+  pin                   String?
+  onboardingComplete    Boolean                @default(false)
+  resetPasswordToken    String?
+  resetPasswordExpires  DateTime?
+  createdAt             DateTime               @default(now())
+  updatedAt             DateTime               @updatedAt
+  transactions          Transaction[]
+  budgets               Budget[]
+  savingsGoals          SavingsGoal[]
+  categories            Category[]
+  recurringTransactions RecurringTransaction[]
 }
 
 model Transaction {
@@ -55,16 +57,48 @@ model Budget {
 }
 
 model SavingsGoal {
-  id            String   @id @default(cuid())
+  id            String    @id @default(cuid())
   userId        String
-  user          User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  user          User      @relation(fields: [userId], references: [id], onDelete: Cascade)
   name          String
   targetAmount  Float
-  currentAmount Float    @default(0)
-  color         String   @default("primary")
+  currentAmount Float     @default(0)
+  color         String    @default("primary")
   targetDate    DateTime?
-  createdAt     DateTime @default(now())
-  updatedAt     DateTime @updatedAt
+  createdAt     DateTime  @default(now())
+  updatedAt     DateTime  @updatedAt
+
+  @@index([userId])
+}
+
+model Category {
+  id        String   @id @default(cuid())
+  userId    String
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  name      String
+  color     String   @default("#8b5cf6")
+  type      String   @default("expense")
+  createdAt DateTime @default(now())
+
+  @@unique([userId, name])
+  @@index([userId])
+}
+
+model RecurringTransaction {
+  id          String    @id @default(cuid())
+  userId      String
+  user        User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  name        String
+  amount      Float
+  type        String
+  category    String
+  description String?
+  frequency   String    @default("monthly") // "weekly" | "monthly" | "yearly"
+  nextRunDate DateTime
+  lastRunAt   DateTime?
+  active      Boolean   @default(true)
+  createdAt   DateTime  @default(now())
+  updatedAt   DateTime  @updatedAt
 
   @@index([userId])
 }

@@ -115,13 +115,8 @@ body {
     url("/background.png");
   background-size: 32px 32px, 32px 32px, cover, cover;
   background-repeat: repeat, repeat, no-repeat, no-repeat;
-  /* Use background-position for parallax instead of translating the div */
-  background-position: 
-    center calc(var(--scroll-y, 0px) * -0.4),
-    center calc(var(--scroll-y, 0px) * -0.4),
-    center,
-    center calc(var(--scroll-y, 0px) * -0.4);
-  will-change: background-position;
+  /* Keep background wallpaper and grid fixed while scrolling */
+  background-position: center;
   pointer-events: none;
 }
 

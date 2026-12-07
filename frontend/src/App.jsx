@@ -1,14 +1,24 @@
 import { BrowserRouter as Router, Routes, Route, Navigate } from 'react-router-dom'
-import { useEffect } from 'react'
+import { useState, useEffect } from 'react'
+import Login from './pages/Login'
+import Signup from './pages/Signup'
+import ForgotPassword from './pages/ForgotPassword'
+import ResetPassword from './pages/ResetPassword'
+import Onboarding from './pages/Onboarding'
 import Dashboard from './pages/Dashboard'
 import Transactions from './pages/Transactions'
 import Budget from './pages/Budget'
 import CurrencyConverter from './pages/CurrencyConverter'
 import Savings from './pages/Savings'
+import Settings from './pages/Settings'
 import Landing from './pages/Landing'
 import AIChatbot from './components/AIChatbot'
 
 function App() {
+  const [isAuthenticated, setIsAuthenticated] = useState(() => {
+    return !!localStorage.getItem('token')
+  })
+
   // Global Parallax Scroll Listener
   useEffect(() => {
     const handleScroll = () => {
@@ -24,25 +34,50 @@ function App() {
 
   return (
     <Router future={{ v7_startTransition: true, v7_relativeSplatPath: true }}>
-      <div className="background-overlay"></div>
+      {isAuthenticated && <div className="background-overlay"></div>}
       <Routes>
-        {/* Direct access to full website without login / signup */}
-        <Route path="/" element={<Dashboard />} />
-        <Route path="/dashboard" element={<Dashboard />} />
-        <Route path="/transactions" element={<Transactions />} />
-        <Route path="/budget" element={<Budget />} />
-        <Route path="/savings" element={<Savings />} />
-        <Route path="/converter" element={<CurrencyConverter />} />
-        <Route path="/landing" element={<Landing />} />
-
-        {/* Auth routes redirected directly to main app */}
-        <Route path="/login" element={<Navigate to="/" replace />} />
-        <Route path="/signup" element={<Navigate to="/" replace />} />
-        <Route path="/forgot-password" element={<Navigate to="/" replace />} />
-        <Route path="/reset-password/:token" element={<Navigate to="/" replace />} />
+        <Route
+          path="/login"
+          element={isAuthenticated ? <Navigate to="/dashboard" replace /> : <Login setIsAuthenticated={setIsAuthenticated} />}
+        />
+        <Route
+          path="/signup"
+          element={isAuthenticated ? <Navigate to="/dashboard" replace /> : <Signup setIsAuthenticated={setIsAuthenticated} />}
+        />
+        <Route path="/forgot-password" element={<ForgotPassword />} />
+        <Route path="/reset-password/:token" element={<ResetPassword />} />
+        <Route
+          path="/onboarding"
+          element={isAuthenticated ? <Onboarding setIsAuthenticated={setIsAuthenticated} /> : <Navigate to="/login" replace />}
+        />
+        <Route 
+          path="/dashboard" 
+          element={isAuthenticated ? <Dashboard setIsAuthenticated={setIsAuthenticated} /> : <Navigate to="/" replace />} 
+        />
+        <Route 
+          path="/transactions" 
+          element={isAuthenticated ? <Transactions setIsAuthenticated={setIsAuthenticated} /> : <Navigate to="/" replace />} 
+        />
+        <Route 
+          path="/budget" 
+          element={isAuthenticated ? <Budget setIsAuthenticated={setIsAuthenticated} /> : <Navigate to="/" replace />} 
+        />
+        <Route 
+          path="/savings" 
+          element={isAuthenticated ? <Savings setIsAuthenticated={setIsAuthenticated} /> : <Navigate to="/" replace />} 
+        />
+        <Route 
+          path="/converter" 
+          element={isAuthenticated ? <CurrencyConverter setIsAuthenticated={setIsAuthenticated} /> : <Navigate to="/" replace />} 
+        />
+        <Route 
+          path="/settings" 
+          element={isAuthenticated ? <Settings setIsAuthenticated={setIsAuthenticated} /> : <Navigate to="/" replace />} 
+        />
+        <Route path="/" element={isAuthenticated ? <Navigate to="/dashboard" replace /> : <Landing />} />
         <Route path="*" element={<Navigate to="/" replace />} />
       </Routes>
-      <AIChatbot />
+      {isAuthenticated && <AIChatbot />}
     </Router>
   )
 }

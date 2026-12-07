@@ -1,6 +1,5 @@
 import { useState, useEffect, useRef } from 'react'
-import { useNavigate, useLocation } from 'react-router-dom'
-import ThemeSelector from '../components/ThemeSelector'
+import Navbar from '../components/Navbar'
 import { useTheme } from '../context/ThemeContext'
 
 // Searchable currency dropdown
@@ -246,9 +245,6 @@ const SUPPORTED_CURRENCIES = [
 ]
 
 export default function CurrencyConverter({ setIsAuthenticated }) {
-  const navigate = useNavigate()
-  const location = useLocation()
-  const isActive = (path) => location.pathname === path
   const { currency } = useTheme()
 
   const [fromCurrency, setFromCurrency] = useState('USD')
@@ -314,74 +310,7 @@ export default function CurrencyConverter({ setIsAuthenticated }) {
 
   return (
     <div className="min-h-screen">
-      {/* Navbar */}
-      <nav className="sticky top-0 z-40 bg-surface/90 backdrop-blur-md border-b border-main/80 shadow-sm transition-all duration-300">
-        <div className="max-w-7xl mx-auto px-6 lg:px-8">
-          <div className="flex justify-between items-center h-16">
-            <div className="flex items-center space-x-3">
-              <div className="w-9 h-9 bg-primary rounded-xl flex items-center justify-center shadow-lg shadow-primary/20">
-                <span className="text-white font-bold text-lg">{currency.symbol}</span>
-              </div>
-              <span className="text-lg font-semibold tracking-tight text-main">Budget Buddy</span>
-            </div>
-            <div className="flex items-center space-x-6">
-              <div className="flex items-center space-x-1">
-                <button
-                  onClick={() => navigate('/dashboard')}
-                  className={`px-3.5 py-1.5 rounded-lg text-sm transition-all duration-300 font-semibold border-b-2 ${
-                    isActive('/dashboard') || isActive('/')
-                      ? 'text-primary font-bold border-primary'
-                      : 'text-main hover:text-muted hover:bg-main/5 border-transparent'
-                  }`}
-                >
-                  Dashboard
-                </button>
-                <button
-                  onClick={() => navigate('/transactions')}
-                  className={`px-3.5 py-1.5 rounded-lg text-sm transition-all duration-300 font-semibold border-b-2 ${
-                    isActive('/transactions')
-                      ? 'text-primary font-bold border-primary'
-                      : 'text-main hover:text-muted hover:bg-main/5 border-transparent'
-                  }`}
-                >
-                  Transactions
-                </button>
-                <button
-                  onClick={() => navigate('/budget')}
-                  className={`px-3.5 py-1.5 rounded-lg text-sm transition-all duration-300 font-semibold border-b-2 ${
-                    isActive('/budget')
-                      ? 'text-primary font-bold border-primary'
-                      : 'text-main hover:text-muted hover:bg-main/5 border-transparent'
-                  }`}
-                >
-                  Budget
-                </button>
-                <button
-                  onClick={() => navigate('/converter')}
-                  className={`px-3.5 py-1.5 rounded-lg text-sm transition-all duration-300 font-semibold border-b-2 ${
-                    isActive('/converter')
-                      ? 'text-primary font-bold border-primary'
-                      : 'text-main hover:text-muted hover:bg-main/5 border-transparent'
-                  }`}
-                >
-                  Converter
-                </button>
-                <button
-                  onClick={() => navigate('/savings')}
-                  className={`px-3.5 py-1.5 rounded-lg text-sm transition-all duration-300 font-semibold border-b-2 ${
-                    isActive('/savings')
-                      ? 'text-primary font-bold border-primary'
-                      : 'text-main hover:text-muted hover:bg-main/5 border-transparent'
-                  }`}
-                >
-                  Vaults
-                </button>
-              </div>
-              <ThemeSelector />
-            </div>
-          </div>
-        </div>
-      </nav>
+      <Navbar setIsAuthenticated={setIsAuthenticated} />
 
       <main className="max-w-4xl mx-auto px-4 sm:px-6 lg:px-8 py-10">
         {/* Header */}

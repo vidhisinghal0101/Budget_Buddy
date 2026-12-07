@@ -1,10 +1,12 @@
 import { useState, useEffect } from 'react'
-import { Link, useNavigate, useLocation } from 'react-router-dom'
+import { useNavigate } from 'react-router-dom'
 import API_URL from '../config/api'
-import ThemeSelector from '../components/ThemeSelector'
+import Navbar from '../components/Navbar'
 import { useTheme } from '../context/ThemeContext'
+import { useToast } from '../context/ToastContext'
 
-export default function Savings() {
+export default function Savings({ setIsAuthenticated }) {
+  const { showToast } = useToast()
   const [vaults, setVaults] = useState([])
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
@@ -15,6 +17,8 @@ export default function Savings() {
   const [showTransactionModal, setShowTransactionModal] = useState(false)
   const [transactionType, setTransactionType] = useState('deposit') // 'deposit' or 'withdraw'
   const [transactionAmount, setTransactionAmount] = useState('')
+  const [transactionError, setTransactionError] = useState('')
+  const [deleteVaultId, setDeleteVaultId] = useState(null)
   
   const [formData, setFormData] = useState({
     name: '',
@@ -25,8 +29,6 @@ export default function Savings() {
   })
   
   const navigate = useNavigate()
-  const location = useLocation()
-  const isActive = (path) => location.pathname === path
   const { currency } = useTheme()
 
   const colors = [
@@ -40,13 +42,29 @@ export default function Savings() {
     { id: 'orange', bg: 'bg-orange-500', text: 'text-orange-500' },
   ]
 
+  const handleLogout = () => {
+    localStorage.removeItem('token')
+    localStorage.removeItem('user')
+    setIsAuthenticated?.(false)
+    navigate('/')
+  }
+
   const fetchVaults = async () => {
     try {
-      const token = localStorage.getItem('token') || 'local-guest-token'
+      const token = localStorage.getItem('token')
+      if (!token) {
+        handleLogout()
+        return
+      }
 
       const res = await fetch(`${API_URL}/api/savings`, {
         headers: { Authorization: `Bearer ${token}` }
       })
+      
+      if (res.status === 401 || res.status === 403) {
+        handleLogout()
+        return
+      }
       
       const data = await res.json()
       if (!res.ok) throw new Error(data?.error || 'Failed to fetch vaults')
@@ -93,25 +111,32 @@ export default function Savings() {
       if (!res.ok) throw new Error(data.error || 'Failed to save vault')
       
       setShowModal(false)
+      showToast(modalMode === 'create' ? 'Savings vault created' : 'Savings vault updated')
       fetchVaults()
     } catch (err) {
       setError(err.message)
     }
   }
 
-  const handleDelete = async (id) => {
-    if (!window.confirm('Are you sure you want to delete this vault? Funds inside will just be returned to your general balance.')) return
-    
+  const handleDelete = (id) => {
+    setDeleteVaultId(id)
+  }
+
+  const confirmDeleteVault = async () => {
+    if (!deleteVaultId) return
     try {
       const token = localStorage.getItem('token')
-      const res = await fetch(`${API_URL}/api/savings/${id}`, {
+      const res = await fetch(`${API_URL}/api/savings/${deleteVaultId}`, {
         method: 'DELETE',
         headers: { Authorization: `Bearer ${token}` }
       })
       if (!res.ok) throw new Error('Failed to delete vault')
+      setDeleteVaultId(null)
+      showToast('Savings vault deleted')
       fetchVaults()
     } catch (err) {
       setError(err.message)
+      setDeleteVaultId(null)
     }
   }
 
@@ -139,15 +164,20 @@ export default function Savings() {
     setSelectedVault(vault)
     setTransactionType(type)
     setTransactionAmount('')
+    setTransactionError('')
     setShowTransactionModal(true)
   }
 
   const submitTransaction = async (e) => {
     e.preventDefault()
     if (!selectedVault) return
+    setTransactionError('')
     
     const amount = parseFloat(transactionAmount)
-    if (isNaN(amount) || amount <= 0) return alert('Invalid amount')
+    if (isNaN(amount) || amount <= 0) {
+      setTransactionError('Please enter a valid positive amount')
+      return
+    }
 
     let newAmount = selectedVault.currentAmount
     if (transactionType === 'deposit') newAmount += amount
@@ -165,6 +195,7 @@ export default function Savings() {
       })
       if (!res.ok) throw new Error(`Failed to ${transactionType}`)
       setShowTransactionModal(false)
+      showToast(transactionType === 'deposit' ? 'Funds deposited to vault' : 'Funds withdrawn from vault')
       fetchVaults()
     } catch (err) {
       setError(err.message)
@@ -173,74 +204,7 @@ export default function Savings() {
 
   return (
     <div className="min-h-screen pb-16">
-      {/* Navigation */}
-      <nav className="sticky top-0 z-40 bg-surface/90 backdrop-blur-md border-b border-main/80 shadow-sm transition-all duration-300">
-        <div className="max-w-7xl mx-auto px-6 lg:px-8">
-          <div className="flex justify-between items-center h-16">
-            <div className="flex items-center space-x-3">
-              <div className="w-9 h-9 bg-primary rounded-xl flex items-center justify-center shadow-lg shadow-primary/20">
-                <span className="text-white font-bold text-lg">{currency.symbol}</span>
-              </div>
-              <span className="text-lg font-semibold tracking-tight text-main">Budget Buddy</span>
-            </div>
-            <div className="flex items-center space-x-6">
-              <div className="flex items-center space-x-1">
-                <button
-                  onClick={() => navigate('/dashboard')}
-                  className={`px-3.5 py-1.5 rounded-lg text-sm transition-all duration-300 font-semibold border-b-2 ${
-                    isActive('/dashboard') || isActive('/')
-                      ? 'text-primary font-bold border-primary'
-                      : 'text-main hover:text-muted hover:bg-main/5 border-transparent'
-                  }`}
-                >
-                  Dashboard
-                </button>
-                <button
-                  onClick={() => navigate('/transactions')}
-                  className={`px-3.5 py-1.5 rounded-lg text-sm transition-all duration-300 font-semibold border-b-2 ${
-                    isActive('/transactions')
-                      ? 'text-primary font-bold border-primary'
-                      : 'text-main hover:text-muted hover:bg-main/5 border-transparent'
-                  }`}
-                >
-                  Transactions
-                </button>
-                <button
-                  onClick={() => navigate('/budget')}
-                  className={`px-3.5 py-1.5 rounded-lg text-sm transition-all duration-300 font-semibold border-b-2 ${
-                    isActive('/budget')
-                      ? 'text-primary font-bold border-primary'
-                      : 'text-main hover:text-muted hover:bg-main/5 border-transparent'
-                  }`}
-                >
-                  Budget
-                </button>
-                <button
-                  onClick={() => navigate('/converter')}
-                  className={`px-3.5 py-1.5 rounded-lg text-sm transition-all duration-300 font-semibold border-b-2 ${
-                    isActive('/converter')
-                      ? 'text-primary font-bold border-primary'
-                      : 'text-main hover:text-muted hover:bg-main/5 border-transparent'
-                  }`}
-                >
-                  Converter
-                </button>
-                <button
-                  onClick={() => navigate('/savings')}
-                  className={`px-3.5 py-1.5 rounded-lg text-sm transition-all duration-300 font-semibold border-b-2 ${
-                    isActive('/savings')
-                      ? 'text-primary font-bold border-primary'
-                      : 'text-main hover:text-muted hover:bg-main/5 border-transparent'
-                  }`}
-                >
-                  Vaults
-                </button>
-              </div>
-              <ThemeSelector />
-            </div>
-          </div>
-        </div>
-      </nav>
+      <Navbar setIsAuthenticated={setIsAuthenticated} />
 
       {loading ? (
         <main className="max-w-7xl mx-auto px-6 lg:px-8 pt-20">
@@ -375,6 +339,11 @@ export default function Savings() {
             </div>
             
             <form onSubmit={submitTransaction} className="space-y-5">
+              {transactionError && (
+                <div className="bg-expense/10 border border-expense/30 text-expense px-4 py-3 rounded-xl text-sm font-medium">
+                  {transactionError}
+                </div>
+              )}
               <div>
                 <label className="block text-xs font-bold text-secondary mb-1.5 uppercase tracking-wider">Amount ({currency.symbol})</label>
                 <input
@@ -480,6 +449,34 @@ export default function Savings() {
                 </button>
               </div>
             </form>
+          </div>
+        </div>
+      )}
+
+      {/* Delete Vault Confirmation Modal */}
+      {deleteVaultId && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-sm">
+          <div className="glass-card p-6 max-w-sm w-full shadow-2xl">
+            <h3 className="text-lg font-bold text-main mb-2">Delete Savings Vault</h3>
+            <p className="text-sm text-muted mb-6">
+              Are you sure you want to delete this vault? Funds inside will return to your general balance.
+            </p>
+            <div className="flex space-x-3">
+              <button
+                type="button"
+                onClick={() => setDeleteVaultId(null)}
+                className="flex-1 py-2.5 rounded-xl border border-main text-muted hover:text-main hover:bg-main/5 transition-all text-sm font-semibold"
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                onClick={confirmDeleteVault}
+                className="flex-1 py-2.5 rounded-xl bg-red-600 text-white hover:bg-red-700 transition-all text-sm font-bold"
+              >
+                Delete
+              </button>
+            </div>
           </div>
         </div>
       )}

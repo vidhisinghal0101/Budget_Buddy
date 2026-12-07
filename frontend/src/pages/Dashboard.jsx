@@ -1,9 +1,10 @@
-import { useNavigate, useLocation } from 'react-router-dom'
+import { useNavigate } from 'react-router-dom'
 import { useEffect, useState } from 'react'
 import { PieChart, Pie, Cell, LineChart, Line, XAxis, YAxis, CartesianGrid, Tooltip, Legend, ResponsiveContainer } from 'recharts'
 import API_URL from '../config/api'
-import ThemeSelector from '../components/ThemeSelector'
+import Navbar from '../components/Navbar'
 import { useTheme } from '../context/ThemeContext'
+import { useToast } from '../context/ToastContext'
 
 const FINANCE_QUOTES = [
   { text: "Do not save what is left after spending, but spend what is left after saving.", author: "Warren Buffett" },
@@ -14,14 +15,13 @@ const FINANCE_QUOTES = [
   { text: "Wealth consists not in having great possessions, but in having few wants.", author: "Epictetus" }
 ]
 
-const TRANSACTION_CATEGORIES = ['Food', 'Transport', 'Bills', 'Shopping', 'Entertainment', 'Healthcare', 'Salary', 'Other']
-const BUDGET_CATEGORIES = ['Food', 'Transport', 'Bills', 'Shopping', 'Entertainment', 'Healthcare', 'Other']
+const DEFAULT_TRANSACTION_CATEGORIES = ['Food', 'Transport', 'Bills', 'Shopping', 'Entertainment', 'Healthcare', 'Salary', 'Other']
+const DEFAULT_BUDGET_CATEGORIES = ['Food', 'Transport', 'Bills', 'Shopping', 'Entertainment', 'Healthcare', 'Other']
 
 export default function Dashboard({ setIsAuthenticated }) {
   const navigate = useNavigate()
-  const location = useLocation()
-  const isActive = (path) => location.pathname === path
   const { colorTheme, currency } = useTheme()
+  const { showToast } = useToast()
   const [user, setUser] = useState(null)
   const [stats, setStats] = useState(null)
   const [recentTransactions, setRecentTransactions] = useState([])
@@ -29,10 +29,19 @@ export default function Dashboard({ setIsAuthenticated }) {
   const [monthlyData, setMonthlyData] = useState([])
   const [budgetGoals, setBudgetGoals] = useState([])
   const [vaults, setVaults] = useState([])
+  const [customCategories, setCustomCategories] = useState([])
   const [loading, setLoading] = useState(true)
+
+  const TRANSACTION_CATEGORIES = [...new Set([...DEFAULT_TRANSACTION_CATEGORIES, ...customCategories.map(c => c.name)])]
+  const BUDGET_CATEGORIES = [...new Set([...DEFAULT_BUDGET_CATEGORIES, ...customCategories.map(c => c.name)])]
 
   // Modals state
   const [activeModal, setActiveModal] = useState(null) // 'income' | 'expense' | 'budget' | null
+  const [modalError, setModalError] = useState('')
+  const [showDeleteModal, setShowDeleteModal] = useState(false)
+  const [deletePassword, setDeletePassword] = useState('')
+  const [deleteError, setDeleteError] = useState('')
+  const [deleteLoading, setDeleteLoading] = useState(false)
 
   // Form states
   const [modalFormData, setModalFormData] = useState({
@@ -74,23 +83,37 @@ export default function Dashboard({ setIsAuthenticated }) {
 
   const fetchDashboardData = async () => {
     try {
-      const token = localStorage.getItem('token') || 'local-guest-token'
+      const token = localStorage.getItem('token')
+      if (!token) {
+        handleLogout()
+        return
+      }
+
       const headers = { Authorization: `Bearer ${token}` }
 
-      const [statsRes, transRes, categoryRes, monthlyRes, budgetRes, vaultsRes] = await Promise.all([
-        fetch(`${API_URL}/api/transaction/stats/summary`, { headers }),
-        fetch(`${API_URL}/api/transaction?limit=5&sortBy=date&order=desc`, { headers }),
-        fetch(`${API_URL}/api/transaction/stats/category`, { headers }),
-        fetch(`${API_URL}/api/transaction/stats/monthly`, { headers }),
-        fetch(`${API_URL}/api/budget`, { headers }),
-        fetch(`${API_URL}/api/savings`, { headers })
+      const [statsRes, transRes, categoryRes, monthlyRes, budgetRes, vaultsRes, catRes] = await Promise.all([
+        fetch(`${API_URL}/api/transaction/stats/summary`, { headers, credentials: 'include' }),
+        fetch(`${API_URL}/api/transaction?limit=5&sortBy=date&order=desc`, { headers, credentials: 'include' }),
+        fetch(`${API_URL}/api/transaction/stats/category`, { headers, credentials: 'include' }),
+        fetch(`${API_URL}/api/transaction/stats/monthly`, { headers, credentials: 'include' }),
+        fetch(`${API_URL}/api/budget`, { headers, credentials: 'include' }),
+        fetch(`${API_URL}/api/savings`, { headers, credentials: 'include' }),
+        fetch(`${API_URL}/api/category`, { headers, credentials: 'include' })
       ])
 
       const responses = [statsRes, transRes, categoryRes, monthlyRes, budgetRes, vaultsRes]
+      if (responses.some(res => res.status === 401 || res.status === 403)) {
+        handleLogout()
+        return
+      }
 
       const [statsData, transData, categoryData, monthlyData, budgetData, vaultsData] = await Promise.all(
         responses.map(res => res.json())
       )
+      if (catRes.ok) {
+        const customCats = await catRes.json()
+        setCustomCategories(customCats || [])
+      }
 
       if (!statsRes.ok) throw new Error(statsData?.error || 'Failed to fetch stats')
       if (!transRes.ok) throw new Error(transData?.error || 'Failed to fetch transactions')
@@ -113,8 +136,46 @@ export default function Dashboard({ setIsAuthenticated }) {
     }
   }
 
+  const handleLogout = () => {
+    localStorage.removeItem('token')
+    localStorage.removeItem('user')
+    setIsAuthenticated(false)
+    navigate('/')
+  }
+
+  const handleDeleteAccount = async () => {
+    setDeleteError('')
+    if (!deletePassword) {
+      setDeleteError('Please enter your password')
+      return
+    }
+    setDeleteLoading(true)
+    try {
+      const token = localStorage.getItem('token')
+      const res = await fetch(`${API_URL}/api/auth/delete-account`, {
+        method: 'DELETE',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${token}`
+        },
+        body: JSON.stringify({ password: deletePassword })
+      })
+      const data = await res.json()
+      if (!res.ok) throw new Error(data.error || 'Failed to delete account')
+      localStorage.removeItem('token')
+      localStorage.removeItem('user')
+      setIsAuthenticated(false)
+      navigate('/')
+    } catch (err) {
+      setDeleteError(err.message)
+    } finally {
+      setDeleteLoading(false)
+    }
+  }
+
   const handleActionSubmit = async (e) => {
     e.preventDefault()
+    setModalError('')
     const token = localStorage.getItem('token')
 
     try {
@@ -157,6 +218,13 @@ export default function Dashboard({ setIsAuthenticated }) {
       }
 
       // Success
+      showToast(
+        activeModal === 'income'
+          ? 'Income record added'
+          : activeModal === 'expense'
+          ? 'Expense record added'
+          : 'Budget goal created'
+      )
       setActiveModal(null)
       setModalFormData({
         name: '',
@@ -171,7 +239,7 @@ export default function Dashboard({ setIsAuthenticated }) {
       })
       fetchDashboardData()
     } catch (err) {
-      alert(err.message)
+      setModalError(err.message)
     }
   }
 
@@ -210,74 +278,7 @@ export default function Dashboard({ setIsAuthenticated }) {
 
   return (
     <div className="min-h-screen pb-16">
-      {/* Premium Sticky Navigation */}
-      <nav className="sticky top-0 z-40 bg-surface/90 backdrop-blur-md border-b border-main/80 shadow-sm transition-all duration-300">
-        <div className="max-w-7xl mx-auto px-6 lg:px-8">
-          <div className="flex justify-between items-center h-16">
-            <div className="flex items-center space-x-3">
-              <div className="w-9 h-9 bg-primary rounded-xl flex items-center justify-center shadow-lg shadow-primary/20">
-                <span className="text-white font-bold text-lg">{currency.symbol}</span>
-              </div>
-              <span className="text-lg font-semibold tracking-tight text-main">Budget Buddy</span>
-            </div>
-            <div className="flex items-center space-x-6">
-              <div className="flex items-center space-x-1">
-                <button
-                  onClick={() => navigate('/dashboard')}
-                  className={`px-3.5 py-1.5 rounded-lg text-sm transition-all duration-300 font-semibold border-b-2 ${
-                    isActive('/dashboard') || isActive('/')
-                      ? 'text-primary font-bold border-primary'
-                      : 'text-main hover:text-muted hover:bg-main/5 border-transparent'
-                  }`}
-                >
-                  Dashboard
-                </button>
-                <button
-                  onClick={() => navigate('/transactions')}
-                  className={`px-3.5 py-1.5 rounded-lg text-sm transition-all duration-300 font-semibold border-b-2 ${
-                    isActive('/transactions')
-                      ? 'text-primary font-bold border-primary'
-                      : 'text-main hover:text-muted hover:bg-main/5 border-transparent'
-                  }`}
-                >
-                  Transactions
-                </button>
-                <button
-                  onClick={() => navigate('/budget')}
-                  className={`px-3.5 py-1.5 rounded-lg text-sm transition-all duration-300 font-semibold border-b-2 ${
-                    isActive('/budget')
-                      ? 'text-primary font-bold border-primary'
-                      : 'text-main hover:text-muted hover:bg-main/5 border-transparent'
-                  }`}
-                >
-                  Budget
-                </button>
-                <button
-                  onClick={() => navigate('/converter')}
-                  className={`px-3.5 py-1.5 rounded-lg text-sm transition-all duration-300 font-semibold border-b-2 ${
-                    isActive('/converter')
-                      ? 'text-primary font-bold border-primary'
-                      : 'text-main hover:text-muted hover:bg-main/5 border-transparent'
-                  }`}
-                >
-                  Converter
-                </button>
-                <button
-                  onClick={() => navigate('/savings')}
-                  className={`px-3.5 py-1.5 rounded-lg text-sm transition-all duration-300 font-semibold border-b-2 ${
-                    isActive('/savings')
-                      ? 'text-primary font-bold border-primary'
-                      : 'text-main hover:text-muted hover:bg-main/5 border-transparent'
-                  }`}
-                >
-                  Vaults
-                </button>
-              </div>
-              <ThemeSelector />
-            </div>
-          </div>
-        </div>
-      </nav>
+      <Navbar setIsAuthenticated={setIsAuthenticated} />
 
       {loading ? (
         <main className="max-w-7xl mx-auto px-6 lg:px-8 pt-20">
@@ -300,7 +301,7 @@ export default function Dashboard({ setIsAuthenticated }) {
               <div className="space-y-1">
                 <p className="text-xs uppercase tracking-widest font-semibold text-primary">{getFormattedDate()}</p>
                 <h1 className="text-4xl font-extrabold tracking-tight text-main">
-                  {getGreeting()}!
+                  {getGreeting()}, {user?.name || 'User'}
                 </h1>
               </div>
               <div className="pt-2 border-t border-main/50">
@@ -683,6 +684,16 @@ export default function Dashboard({ setIsAuthenticated }) {
               </div>
             </div>
           </section>
+
+          {/* Account Settings / Delete Option */}
+          <section className="flex justify-center pt-8">
+            <button
+              onClick={() => { setShowDeleteModal(true); setDeletePassword(''); setDeleteError('') }}
+              className="px-6 py-2.5 rounded-xl border border-red-500/30 text-red-500 hover:bg-red-500/10 transition-all font-semibold text-xs tracking-wider uppercase"
+            >
+              Delete Account
+            </button>
+          </section>
         </main>
       )}
 
@@ -695,12 +706,18 @@ export default function Dashboard({ setIsAuthenticated }) {
                 {activeModal === 'income' ? 'Add Income Record' : activeModal === 'expense' ? 'Add Expense Record' : 'Define Budget Limit'}
               </h2>
               <button
-                onClick={() => setActiveModal(null)}
+                onClick={() => { setActiveModal(null); setModalError('') }}
                 className="text-muted hover:text-main text-xl font-bold p-1 transition-colors"
               >
                 &times;
               </button>
             </div>
+
+            {modalError && (
+              <div className="mb-4 bg-expense/10 border border-expense/30 text-expense px-4 py-3 rounded-xl text-sm font-medium">
+                {modalError}
+              </div>
+            )}
 
             <form onSubmit={handleActionSubmit} className="space-y-4">
               {activeModal === 'budget' ? (
@@ -812,6 +829,61 @@ export default function Dashboard({ setIsAuthenticated }) {
                 </button>
               </div>
             </form>
+          </div>
+        </div>
+      )}
+
+      {/* Delete Account Modal */}
+      {showDeleteModal && (
+        <div className="fixed inset-0 bg-black/60 backdrop-blur-sm flex items-center justify-center p-4 z-50 animate-in fade-in duration-200">
+          <div className="glass-card p-8 max-w-md w-full shadow-2xl animate-in zoom-in-95 duration-200 border border-red-500/20">
+            <div className="text-center mb-6">
+              <div className="inline-flex items-center justify-center w-14 h-14 bg-red-500/10 rounded-full mb-4">
+                <svg className="w-7 h-7 text-red-500" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 9v2m0 4h.01M10.29 3.86L1.82 18a2 2 0 001.71 3h16.94a2 2 0 001.71-3L13.71 3.86a2 2 0 00-3.42 0z" />
+                </svg>
+              </div>
+              <h2 className="text-2xl font-bold text-main">Delete Account</h2>
+              <p className="text-sm text-muted mt-2">
+                This will permanently delete your account, all transactions, and budget goals. This action <span className="font-bold text-red-500">cannot be undone</span>.
+              </p>
+            </div>
+
+            {deleteError && (
+              <div className="bg-red-500/10 border border-red-500/25 text-red-500 px-4 py-3 rounded-xl text-sm mb-4">
+                {deleteError}
+              </div>
+            )}
+
+            <div className="mb-6">
+              <label className="block text-xs font-bold text-muted uppercase tracking-wider mb-2">
+                Enter your password to confirm
+              </label>
+              <input
+                type="password"
+                value={deletePassword}
+                onChange={(e) => setDeletePassword(e.target.value)}
+                className="w-full px-4 py-3 border border-main rounded-xl bg-white text-gray-900 focus:ring-2 focus:ring-red-500 focus:border-transparent outline-none text-sm transition-all"
+                placeholder="Your password"
+                autoFocus
+              />
+            </div>
+
+            <div className="flex gap-3">
+              <button
+                onClick={() => { setShowDeleteModal(false); setDeletePassword(''); setDeleteError('') }}
+                className="flex-1 py-3 rounded-xl border border-main text-muted hover:text-main hover:bg-main/5 transition-all text-sm font-semibold"
+              >
+                Cancel
+              </button>
+              <button
+                onClick={handleDeleteAccount}
+                disabled={deleteLoading}
+                className="flex-1 py-3 rounded-xl bg-red-600 text-white hover:bg-red-700 transition-all font-bold text-sm disabled:opacity-50 disabled:cursor-not-allowed shadow-lg shadow-red-600/20"
+              >
+                {deleteLoading ? 'Deleting...' : 'Delete Permanently'}
+              </button>
+            </div>
           </div>
         </div>
       )}

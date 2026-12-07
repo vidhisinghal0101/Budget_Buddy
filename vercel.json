@@ -1,7 +1,12 @@
 {
+  "installCommand": "npm install && npm install --prefix frontend && npm install --prefix backend && npx --prefix backend prisma generate --schema=backend/prisma/schema.prisma",
   "buildCommand": "npm run build --prefix frontend",
   "outputDirectory": "frontend/dist",
   "rewrites": [
+    {
+      "source": "/api/(.*)",
+      "destination": "/api/[...path]"
+    },
     {
       "source": "/(.*)",
       "destination": "/index.html"

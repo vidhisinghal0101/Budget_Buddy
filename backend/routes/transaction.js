@@ -1,12 +1,14 @@
 import express from 'express';
 import { prisma } from '../prisma/db.js';
 import { authenticateToken } from '../middleware/auth.js';
+import { processDueRecurring } from './recurring.js';
 
 const router = express.Router();
 
 // GET all transactions with search, filter, sort, pagination
 router.get('/', authenticateToken, async (req, res) => {
   try {
+    await processDueRecurring(req.user.userId);
     const { 
       search, 
       minAmount, 
@@ -213,9 +215,14 @@ router.get('/stats/summary', authenticateToken, async (req, res) => {
 // GET category breakdown
 router.get('/stats/category', authenticateToken, async (req, res) => {
   try {
-    const transactions = await prisma.transaction.findMany({
-      where: { userId: req.user.userId, type: 'expense' }
-    });
+    const [transactions, customCategories] = await Promise.all([
+      prisma.transaction.findMany({
+        where: { userId: req.user.userId, type: 'expense' }
+      }),
+      prisma.category.findMany({
+        where: { userId: req.user.userId }
+      })
+    ]);
 
     const categoryMap = {};
     transactions.forEach(t => {
@@ -234,6 +241,10 @@ router.get('/stats/category', authenticateToken, async (req, res) => {
       Healthcare: '#ec4899',
       Other: '#6b7280'
     };
+
+    customCategories.forEach(c => {
+      colors[c.name] = c.color || '#8b5cf6';
+    });
 
     const data = Object.entries(categoryMap).map(([name, value]) => ({
       name,

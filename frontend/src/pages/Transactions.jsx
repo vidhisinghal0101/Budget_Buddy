@@ -1,19 +1,24 @@
 import { useState, useEffect } from 'react'
-import { useNavigate, useLocation } from 'react-router-dom'
+import { useNavigate } from 'react-router-dom'
 import API_URL from '../config/api'
-import ThemeSelector from '../components/ThemeSelector'
+import Navbar from '../components/Navbar'
 import { useTheme } from '../context/ThemeContext'
+import { useToast } from '../context/ToastContext'
 
-export default function Transactions() {
+export default function Transactions({ setIsAuthenticated }) {
   const navigate = useNavigate()
-  const location = useLocation()
-  const isActive = (path) => location.pathname === path
   const { currency } = useTheme()
+  const { showToast } = useToast()
   const [transactions, setTransactions] = useState([])
+  const [recurringRules, setRecurringRules] = useState([])
+  const [customCategories, setCustomCategories] = useState([])
   const [stats, setStats] = useState(null)
   const [loading, setLoading] = useState(true)
   const [showModal, setShowModal] = useState(false)
   const [editingId, setEditingId] = useState(null)
+  const [deleteId, setDeleteId] = useState(null)
+  const [isRecurring, setIsRecurring] = useState(false)
+  const [frequency, setFrequency] = useState('monthly')
 
   // Filters
   const [search, setSearch] = useState('')
@@ -35,16 +40,99 @@ export default function Transactions() {
     description: ''
   })
 
-  const categories = ['Food', 'Transport', 'Bills', 'Shopping', 'Entertainment', 'Healthcare', 'Salary', 'Other']
+  const defaultCategories = ['Food', 'Transport', 'Bills', 'Shopping', 'Entertainment', 'Healthcare', 'Salary', 'Other']
+  const categories = [...new Set([...defaultCategories, ...customCategories.map(c => c.name)])]
 
   useEffect(() => {
     fetchTransactions()
     fetchStats()
   }, [search, minAmount, maxAmount, typeFilter, categoryFilter, sortBy, order, page])
 
+  useEffect(() => {
+    fetchCustomCategories()
+    fetchRecurringRules()
+  }, [])
+
+  const fetchCustomCategories = async () => {
+    try {
+      const token = localStorage.getItem('token')
+      const res = await fetch(`${API_URL}/api/category`, {
+        headers: { Authorization: `Bearer ${token}` },
+        credentials: 'include'
+      })
+      if (res.ok) {
+        const data = await res.json()
+        setCustomCategories(data || [])
+      }
+    } catch {}
+  }
+
+  const fetchRecurringRules = async () => {
+    try {
+      const token = localStorage.getItem('token')
+      const res = await fetch(`${API_URL}/api/recurring`, {
+        headers: { Authorization: `Bearer ${token}` },
+        credentials: 'include'
+      })
+      if (res.ok) {
+        const data = await res.json()
+        setRecurringRules(data || [])
+      }
+    } catch {}
+  }
+
+  const handleToggleRecurring = async (rule) => {
+    try {
+      const token = localStorage.getItem('token')
+      const res = await fetch(`${API_URL}/api/recurring/${rule.id}`, {
+        method: 'PUT',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${token}`
+        },
+        credentials: 'include',
+        body: JSON.stringify({ active: !rule.active })
+      })
+      if (res.ok) {
+        showToast(rule.active ? 'Recurring rule paused' : 'Recurring rule resumed')
+        fetchRecurringRules()
+      }
+    } catch {
+      showToast('Failed to update recurring rule', 'error')
+    }
+  }
+
+  const handleDeleteRecurring = async (id) => {
+    try {
+      const token = localStorage.getItem('token')
+      const res = await fetch(`${API_URL}/api/recurring/${id}`, {
+        method: 'DELETE',
+        headers: { Authorization: `Bearer ${token}` },
+        credentials: 'include'
+      })
+      if (res.ok) {
+        showToast('Recurring rule deleted')
+        fetchRecurringRules()
+      }
+    } catch {
+      showToast('Failed to delete recurring rule', 'error')
+    }
+  }
+
+  const handleLogout = () => {
+    localStorage.removeItem('token')
+    localStorage.removeItem('user')
+    setIsAuthenticated?.(false)
+    navigate('/')
+  }
+
   const fetchTransactions = async () => {
     try {
       const token = localStorage.getItem('token')
+      if (!token) {
+        handleLogout()
+        return
+      }
       const params = new URLSearchParams({
         page,
         limit: 10,
@@ -60,8 +148,12 @@ export default function Transactions() {
       const response = await fetch(`${API_URL}/api/transaction?${params}`, {
         headers: { Authorization: `Bearer ${token}` }
       })
+      if (response.status === 401 || response.status === 403) {
+        handleLogout()
+        return
+      }
       const data = await response.json()
-      setTransactions(data.transactions)
+      setTransactions(data.transactions || [])
       setPagination(data.pagination)
       setLoading(false)
     } catch (error) {
@@ -73,9 +165,14 @@ export default function Transactions() {
   const fetchStats = async () => {
     try {
       const token = localStorage.getItem('token')
+      if (!token) return
       const response = await fetch(`${API_URL}/api/transaction/stats/summary`, {
         headers: { Authorization: `Bearer ${token}` }
       })
+      if (response.status === 401 || response.status === 403) {
+        handleLogout()
+        return
+      }
       const data = await response.json()
       setStats(data)
     } catch (error) {
@@ -87,43 +184,80 @@ export default function Transactions() {
     e.preventDefault()
     try {
       const token = localStorage.getItem('token')
+      const headers = {
+        'Content-Type': 'application/json',
+        Authorization: `Bearer ${token}`
+      }
+
+      if (!editingId && isRecurring) {
+        const response = await fetch(`${API_URL}/api/recurring`, {
+          method: 'POST',
+          headers,
+          credentials: 'include',
+          body: JSON.stringify({
+            ...formData,
+            frequency,
+            nextRunDate: new Date().toISOString()
+          })
+        })
+        if (response.ok) {
+          setShowModal(false)
+          setIsRecurring(false)
+          setFrequency('monthly')
+          setFormData({ name: '', amount: '', type: 'expense', category: '', description: '' })
+          showToast(`Recurring ${frequency} rule created`)
+          fetchRecurringRules()
+          fetchTransactions()
+          fetchStats()
+          return
+        }
+      }
+
       const url = editingId
         ? `${API_URL}/api/transaction/${editingId}`
         : `${API_URL}/api/transaction`
 
       const response = await fetch(url, {
         method: editingId ? 'PUT' : 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          Authorization: `Bearer ${token}`
-        },
+        headers,
+        credentials: 'include',
         body: JSON.stringify(formData)
       })
 
       if (response.ok) {
         setShowModal(false)
         setEditingId(null)
+        setIsRecurring(false)
         setFormData({ name: '', amount: '', type: 'expense', category: '', description: '' })
+        showToast(editingId ? 'Transaction updated' : 'Transaction added')
         fetchTransactions()
         fetchStats()
       }
     } catch (error) {
       console.error(error)
+      showToast('Failed to save transaction', 'error')
     }
   }
 
-  const handleDelete = async (id) => {
-    if (!confirm('Delete this transaction?')) return
+  const handleDelete = (id) => {
+    setDeleteId(id)
+  }
+
+  const confirmDelete = async () => {
+    if (!deleteId) return
     try {
       const token = localStorage.getItem('token')
-      await fetch(`${API_URL}/api/transaction/${id}`, {
+      await fetch(`${API_URL}/api/transaction/${deleteId}`, {
         method: 'DELETE',
         headers: { Authorization: `Bearer ${token}` }
       })
+      setDeleteId(null)
+      showToast('Transaction deleted')
       fetchTransactions()
       fetchStats()
     } catch (error) {
       console.error(error)
+      setDeleteId(null)
     }
   }
 
@@ -152,73 +286,7 @@ export default function Transactions() {
 
   return (
     <div className="min-h-screen pb-16">
-      <nav className="sticky top-0 z-40 bg-surface/90 backdrop-blur-md border-b border-main/80 shadow-sm transition-all duration-300">
-        <div className="max-w-7xl mx-auto px-6 lg:px-8">
-          <div className="flex justify-between items-center h-16">
-            <div className="flex items-center space-x-3">
-              <div className="w-9 h-9 bg-primary rounded-xl flex items-center justify-center shadow-lg shadow-primary/20">
-                <span className="text-white font-bold text-lg">{currency.symbol}</span>
-              </div>
-              <span className="text-lg font-semibold tracking-tight text-main">Budget Buddy</span>
-            </div>
-            <div className="flex items-center space-x-6">
-              <div className="flex items-center space-x-1">
-                <button
-                  onClick={() => navigate('/dashboard')}
-                  className={`px-3.5 py-1.5 rounded-lg text-sm transition-all duration-300 font-semibold border-b-2 ${
-                    isActive('/dashboard') || isActive('/')
-                      ? 'text-primary font-bold border-primary'
-                      : 'text-main hover:text-muted hover:bg-main/5 border-transparent'
-                  }`}
-                >
-                  Dashboard
-                </button>
-                <button
-                  onClick={() => navigate('/transactions')}
-                  className={`px-3.5 py-1.5 rounded-lg text-sm transition-all duration-300 font-semibold border-b-2 ${
-                    isActive('/transactions')
-                      ? 'text-primary font-bold border-primary'
-                      : 'text-main hover:text-muted hover:bg-main/5 border-transparent'
-                  }`}
-                >
-                  Transactions
-                </button>
-                <button
-                  onClick={() => navigate('/budget')}
-                  className={`px-3.5 py-1.5 rounded-lg text-sm transition-all duration-300 font-semibold border-b-2 ${
-                    isActive('/budget')
-                      ? 'text-primary font-bold border-primary'
-                      : 'text-main hover:text-muted hover:bg-main/5 border-transparent'
-                  }`}
-                >
-                  Budget
-                </button>
-                <button
-                  onClick={() => navigate('/converter')}
-                  className={`px-3.5 py-1.5 rounded-lg text-sm transition-all duration-300 font-semibold border-b-2 ${
-                    isActive('/converter')
-                      ? 'text-primary font-bold border-primary'
-                      : 'text-main hover:text-muted hover:bg-main/5 border-transparent'
-                  }`}
-                >
-                  Converter
-                </button>
-                <button
-                  onClick={() => navigate('/savings')}
-                  className={`px-3.5 py-1.5 rounded-lg text-sm transition-all duration-300 font-semibold border-b-2 ${
-                    isActive('/savings')
-                      ? 'text-primary font-bold border-primary'
-                      : 'text-main hover:text-muted hover:bg-main/5 border-transparent'
-                  }`}
-                >
-                  Vaults
-                </button>
-              </div>
-              <ThemeSelector />
-            </div>
-          </div>
-        </div>
-      </nav>
+      <Navbar setIsAuthenticated={setIsAuthenticated} />
 
       {loading ? (
         <main className="max-w-7xl mx-auto px-6 lg:px-8 pt-20">
@@ -341,31 +409,33 @@ export default function Transactions() {
             <table className="w-full">
               <thead className="bg-bg-main border-b border-main">
                 <tr>
-                  <th className="px-6 py-4 text-left text-xs font-semibold text-muted uppercase tracking-wider">Name</th>
-                  <th className="px-6 py-4 text-left text-xs font-semibold text-muted uppercase tracking-wider">Amount</th>
-                  <th className="px-6 py-4 text-left text-xs font-semibold text-muted uppercase tracking-wider">Type</th>
-                  <th className="px-6 py-4 text-left text-xs font-semibold text-muted uppercase tracking-wider">Category</th>
-                  <th className="px-6 py-4 text-left text-xs font-semibold text-muted uppercase tracking-wider">Date</th>
-                  <th className="px-6 py-4 text-left text-xs font-semibold text-muted uppercase tracking-wider">Actions</th>
+                  <th className="px-6 py-4 text-left text-sm font-semibold text-muted tracking-wide">Name</th>
+                  <th className="px-6 py-4 text-left text-sm font-semibold text-muted tracking-wide">Amount</th>
+                  <th className="px-6 py-4 text-left text-sm font-semibold text-muted tracking-wide">Type</th>
+                  <th className="px-6 py-4 text-left text-sm font-semibold text-muted tracking-wide">Category</th>
+                  <th className="px-6 py-4 text-left text-sm font-semibold text-muted tracking-wide">Date</th>
+                  <th className="px-6 py-4 text-left text-sm font-semibold text-muted tracking-wide">Actions</th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-main">
+              <tbody className="divide-y divide-main text-sm">
                 {transactions.map(t => (
                   <tr key={t.id} className="hover:bg-bg-main transition-colors">
-                    <td className="px-6 py-4 text-main">{t.name}</td>
-                    <td className={`px-6 py-4 font-semibold ${t.type === 'income' ? 'text-income' : 'text-expense'}`}>
+                    <td className="px-6 py-4 text-sm font-medium text-main">{t.name}</td>
+                    <td className={`px-6 py-4 text-sm font-semibold tabular-nums ${t.type === 'income' ? 'text-income' : 'text-expense'}`}>
                       {currency.symbol}{t.amount.toFixed(2)}
                     </td>
                     <td className="px-6 py-4">
-                      <span className={`px-2 py-1 rounded-full text-xs font-medium ${t.type === 'income' ? 'bg-income/10 text-income' : 'bg-expense/10 text-expense'}`}>
+                      <span className={`px-2.5 py-1 rounded-full text-sm font-medium capitalize ${t.type === 'income' ? 'bg-income/10 text-income' : 'bg-expense/10 text-expense'}`}>
                         {t.type}
                       </span>
                     </td>
-                    <td className="px-6 py-4 text-main">{t.category}</td>
-                    <td className="px-6 py-4 text-muted">{new Date(t.date).toLocaleDateString()}</td>
-                    <td className="px-6 py-4 space-x-3">
-                      <button onClick={() => handleEdit(t)} className="text-blue-500 hover:text-blue-700 transition-colors font-medium">Edit</button>
-                      <button onClick={() => handleDelete(t.id)} className="text-red-500 hover:text-red-700 transition-colors font-medium">Delete</button>
+                    <td className="px-6 py-4 text-sm font-medium text-main">{t.category}</td>
+                    <td className="px-6 py-4 text-sm font-medium text-muted tabular-nums">{new Date(t.date).toLocaleDateString()}</td>
+                    <td className="px-6 py-4 text-sm">
+                      <div className="inline-flex items-center gap-4">
+                        <button onClick={() => handleEdit(t)} className="text-blue-500 hover:text-blue-700 transition-colors font-medium">Edit</button>
+                        <button onClick={() => handleDelete(t.id)} className="text-red-500 hover:text-red-700 transition-colors font-medium">Delete</button>
+                      </div>
                     </td>
                   </tr>
                 ))}
@@ -394,6 +464,77 @@ export default function Transactions() {
             </button>
           </div>
         )}
+
+        {/* Recurring Bills & Income */}
+        <section className="mt-10 glass-card p-6 sm:p-8">
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 mb-6">
+            <div>
+              <h2 className="text-lg font-bold text-main">Recurring Bills & Income</h2>
+              <p className="text-sm text-muted mt-1">
+                Automatically logged on schedule when due (salary, rent, subscriptions).
+              </p>
+            </div>
+            <button
+              type="button"
+              onClick={() => {
+                setEditingId(null)
+                setIsRecurring(true)
+                setFrequency('monthly')
+                setFormData({ name: '', amount: '', type: 'expense', category: '', description: '' })
+                setShowModal(true)
+              }}
+              className="px-4 py-2 rounded-xl bg-primary/15 text-primary hover:bg-primary/25 text-sm font-semibold transition-all self-start sm:self-auto"
+            >
+              + Add Recurring
+            </button>
+          </div>
+
+          {recurringRules.length === 0 ? (
+            <p className="text-sm text-muted">
+              No recurring transactions yet. Enable "Repeat automatically" when adding a transaction!
+            </p>
+          ) : (
+            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+              {recurringRules.map((rule) => (
+                <div
+                  key={rule.id}
+                  className={`p-4 rounded-2xl border border-main/60 bg-surface/60 flex flex-col justify-between gap-3 text-sm ${!rule.active ? 'opacity-60' : ''}`}
+                >
+                  <div className="flex items-start justify-between gap-2">
+                    <div>
+                      <p className="font-semibold text-main text-sm">{rule.name}</p>
+                      <p className="text-sm text-muted">{rule.category} • {rule.frequency}</p>
+                    </div>
+                    <span className={`font-semibold text-sm tabular-nums ${rule.type === 'income' ? 'text-income' : 'text-expense'}`}>
+                      {rule.type === 'income' ? '+' : '-'}{currency.symbol}{Number(rule.amount).toFixed(2)}
+                    </span>
+                  </div>
+                  <div className="flex items-center justify-between pt-2 border-t border-main/40 text-sm">
+                    <span className="text-muted">
+                      Next: {new Date(rule.nextRunDate).toLocaleDateString()}
+                    </span>
+                    <div className="flex items-center gap-3">
+                      <button
+                        type="button"
+                        onClick={() => handleToggleRecurring(rule)}
+                        className="font-semibold text-primary hover:opacity-80"
+                      >
+                        {rule.active ? 'Pause' : 'Resume'}
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => handleDeleteRecurring(rule.id)}
+                        className="font-semibold text-red-500 hover:opacity-80"
+                      >
+                        Delete
+                      </button>
+                    </div>
+                  </div>
+                </div>
+              ))}
+            </div>
+          )}
+        </section>
       </main>
       )}
 
@@ -462,6 +603,33 @@ export default function Transactions() {
                   rows="3"
                 />
               </div>
+              {!editingId && (
+                <div className="p-3.5 rounded-xl border border-main/70 bg-surface/50 space-y-3">
+                  <label className="flex items-center gap-2.5 cursor-pointer text-sm font-semibold text-main">
+                    <input
+                      type="checkbox"
+                      checked={isRecurring}
+                      onChange={(e) => setIsRecurring(e.target.checked)}
+                      className="w-4 h-4 accent-purple-600 rounded"
+                    />
+                    Repeat automatically (Recurring Bill / Income)
+                  </label>
+                  {isRecurring && (
+                    <div>
+                      <label className="block text-xs font-bold text-muted uppercase tracking-wider mb-1">Frequency</label>
+                      <select
+                        value={frequency}
+                        onChange={(e) => setFrequency(e.target.value)}
+                        className="w-full px-3 py-2 border border-main rounded-lg bg-white text-gray-900 text-sm outline-none"
+                      >
+                        <option value="weekly">Weekly</option>
+                        <option value="monthly">Monthly</option>
+                        <option value="yearly">Yearly</option>
+                      </select>
+                    </div>
+                  )}
+                </div>
+              )}
               <div className="flex space-x-4 pt-2">
                 <button
                   type="submit"
@@ -481,6 +649,32 @@ export default function Transactions() {
                 </button>
               </div>
             </form>
+          </div>
+        </div>
+      )}
+
+      {/* Delete Confirmation Modal */}
+      {deleteId && (
+        <div className="fixed inset-0 bg-black bg-opacity-60 backdrop-blur-sm flex items-center justify-center p-4 z-50">
+          <div className="glass-card p-6 max-w-sm w-full shadow-2xl">
+            <h3 className="text-lg font-bold text-main mb-2">Delete Transaction</h3>
+            <p className="text-sm text-muted mb-6">Are you sure you want to delete this transaction?</p>
+            <div className="flex space-x-3">
+              <button
+                type="button"
+                onClick={() => setDeleteId(null)}
+                className="flex-1 py-2.5 rounded-xl border border-main text-muted hover:text-main hover:bg-main/5 transition-all text-sm font-semibold"
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                onClick={confirmDelete}
+                className="flex-1 py-2.5 rounded-xl bg-red-600 text-white hover:bg-red-700 transition-all text-sm font-bold"
+              >
+                Delete
+              </button>
+            </div>
           </div>
         </div>
       )}
