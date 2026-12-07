@@ -4,6 +4,8 @@ import API_URL from '../config/api'
 import { useTheme } from '../context/ThemeContext'
 import { useToast } from '../context/ToastContext'
 import { getCache, setCache } from '../utils/cache'
+import { getCategoryMeta } from '../components/CategoryBadge'
+import { ListSkeleton } from '../components/Skeletons'
 
 export default function Budget({ setIsAuthenticated }) {
   const navigate = useNavigate()
@@ -158,17 +160,7 @@ export default function Budget({ setIsAuthenticated }) {
     <div className="min-h-screen pb-16">
 
       {loading ? (
-        <main className="max-w-7xl mx-auto px-6 lg:px-8 pt-20">
-          <div className="flex flex-col items-center justify-center h-[50vh] space-y-5">
-            <div className="relative w-16 h-16">
-              <div className="absolute inset-0 rounded-full border-4 border-primary/20 animate-pulse"></div>
-              <div className="absolute inset-0 rounded-full border-4 border-t-primary border-r-transparent border-b-transparent border-l-transparent animate-spin"></div>
-            </div>
-            <p className="text-muted text-sm font-semibold tracking-wide animate-pulse">
-              Loading budget data...
-            </p>
-          </div>
-        </main>
+        <ListSkeleton cards={4} />
       ) : (
         <main className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8">
         <div className="flex flex-col md:flex-row items-center justify-between mb-8 space-y-4 md:space-y-0">
@@ -217,7 +209,10 @@ export default function Budget({ setIsAuthenticated }) {
               return (
                 <div key={budget.id} className="glass-card p-6 hover:-translate-y-1 transition-all duration-300">
                   <div className="flex items-center justify-between mb-6">
-                    <h3 className="text-xl font-bold text-main">{budget.category}</h3>
+                    <h3 className="text-xl font-bold text-main inline-flex items-center gap-2">
+                      <span>{getCategoryMeta(budget.category, customCategories).icon}</span>
+                      <span>{budget.category}</span>
+                    </h3>
                     <div className="flex space-x-3">
                       <button
                         onClick={() => handleEdit(budget)}

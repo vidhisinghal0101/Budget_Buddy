@@ -1,10 +1,13 @@
 import { useNavigate } from 'react-router-dom'
 import { useEffect, useState } from 'react'
-import { PieChart, Pie, Cell, LineChart, Line, XAxis, YAxis, CartesianGrid, Tooltip, Legend, ResponsiveContainer } from 'recharts'
+import { PieChart, Pie, Cell, AreaChart, Area, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer } from 'recharts'
 import API_URL from '../config/api'
 import { useTheme } from '../context/ThemeContext'
 import { useToast } from '../context/ToastContext'
 import { getCache, setCache, prefetchAppData } from '../utils/cache'
+import CountUp from '../components/CountUp'
+import { getCategoryMeta } from '../components/CategoryBadge'
+import { DashboardSkeleton } from '../components/Skeletons'
 
 const FINANCE_QUOTES = [
   { text: "Do not save what is left after spending, but spend what is left after saving.", author: "Warren Buffett" },
@@ -80,6 +83,21 @@ export default function Dashboard({ setIsAuthenticated }) {
     setQuote(randomQuote)
 
     fetchDashboardData()
+  }, [])
+
+  // Keyboard shortcut: press 'N' to quick-add an expense
+  useEffect(() => {
+    const onKeyDown = (e) => {
+      const tag = e.target?.tagName?.toLowerCase()
+      if (tag === 'input' || tag === 'textarea' || tag === 'select' || e.metaKey || e.ctrlKey) return
+      if (e.key === 'n' || e.key === 'N') {
+        e.preventDefault()
+        setActiveModal('expense')
+        setModalFormData((prev) => ({ ...prev, name: '', amount: '', category: '', description: '' }))
+      }
+    }
+    window.addEventListener('keydown', onKeyDown)
+    return () => window.removeEventListener('keydown', onKeyDown)
   }, [])
 
   const fetchDashboardData = async () => {
@@ -303,17 +321,7 @@ export default function Dashboard({ setIsAuthenticated }) {
     <div className="min-h-screen pb-16">
 
       {loading ? (
-        <main className="max-w-7xl mx-auto px-6 lg:px-8 pt-20">
-          <div className="flex flex-col items-center justify-center h-[50vh] space-y-5">
-            <div className="relative w-16 h-16">
-              <div className="absolute inset-0 rounded-full border-4 border-primary/20 animate-pulse"></div>
-              <div className="absolute inset-0 rounded-full border-4 border-t-primary border-r-transparent border-b-transparent border-l-transparent animate-spin"></div>
-            </div>
-            <p className="text-muted text-sm font-semibold tracking-wide animate-pulse">
-              Loading dashboard analytics...
-            </p>
-          </div>
-        </main>
+        <DashboardSkeleton />
       ) : (
         <main className="max-w-7xl mx-auto px-6 lg:px-8 pt-10 space-y-12">
 
@@ -366,18 +374,64 @@ export default function Dashboard({ setIsAuthenticated }) {
             </div>
           </section>
 
-          {/* AI Spending Insight Banner */}
-          {monthlyData.length >= 2 && (
-            <section className="glass-card p-6 bg-primary/5 border border-primary/20 flex items-center space-x-4">
-              <div className="w-10 h-10 bg-primary/10 rounded-xl flex items-center justify-center text-xl shrink-0">
-                ✨
+          {/* Monthly Health Score (Savings Rate Ring) & Smart Spending Insight */}
+          <section className="grid grid-cols-1 lg:grid-cols-12 gap-6">
+            {(() => {
+              const incomeBase = (stats?.totalIncome || 0) + (stats?.salary || 0)
+              const expenses = stats?.totalExpenses || 0
+              const savingsRate = incomeBase > 0 ? Math.max(0, Math.min(100, Math.round(((incomeBase - expenses) / incomeBase) * 100))) : 0
+              const radius = 34
+              const circumference = 2 * Math.PI * radius
+              const strokeDashoffset = circumference - (savingsRate / 100) * circumference
+              const healthLabel = savingsRate >= 30 ? 'Excellent' : savingsRate >= 15 ? 'On Track' : 'Needs Focus'
+              const healthColor = savingsRate >= 30 ? '#10b981' : savingsRate >= 15 ? '#f59e0b' : '#ef4444'
+
+              return (
+                <div className="glass-card p-6 lg:col-span-4 flex items-center gap-5">
+                  <div className="relative w-20 h-20 shrink-0 flex items-center justify-center">
+                    <svg className="w-20 h-20 -rotate-90" viewBox="0 0 80 80">
+                      <circle cx="40" cy="40" r={radius} stroke="var(--border-color)" strokeWidth="7" fill="none" />
+                      <circle
+                        cx="40"
+                        cy="40"
+                        r={radius}
+                        stroke={healthColor}
+                        strokeWidth="7"
+                        strokeLinecap="round"
+                        fill="none"
+                        strokeDasharray={circumference}
+                        strokeDashoffset={strokeDashoffset}
+                        className="transition-all duration-700"
+                      />
+                    </svg>
+                    <span className="absolute text-sm font-extrabold text-main tabular-nums">{savingsRate}%</span>
+                  </div>
+                  <div className="space-y-1">
+                    <p className="text-xs font-bold uppercase tracking-wider text-muted">Monthly Health Score</p>
+                    <p className="text-lg font-extrabold text-main">{healthLabel}</p>
+                    <p className="text-xs text-muted">
+                      {incomeBase > 0 ? `Saving ${savingsRate}% of total inflow` : 'Add income to calculate score'}
+                    </p>
+                  </div>
+                </div>
+              )
+            })()}
+
+            <div className="glass-card p-6 lg:col-span-8 bg-primary/5 border border-primary/20 flex items-center justify-between gap-4">
+              <div className="flex items-center space-x-4">
+                <div className="w-11 h-11 bg-primary/15 rounded-xl flex items-center justify-center text-xl shrink-0">
+                  ✨
+                </div>
+                <div className="space-y-0.5">
+                  <h4 className="text-sm font-bold text-main">Smart Spending Insight</h4>
+                  <p className="text-sm text-muted">{getInsight()}</p>
+                </div>
               </div>
-              <div className="space-y-0.5">
-                <h4 className="text-sm font-bold text-main">Smart Spending Insight</h4>
-                <p className="text-sm text-muted">{getInsight()}</p>
-              </div>
-            </section>
-          )}
+              <span className="hidden sm:inline-flex items-center gap-1.5 text-[11px] font-semibold text-muted border border-main/50 px-2.5 py-1 rounded-lg shrink-0">
+                Press <kbd className="font-bold text-main">N</kbd> to quick-add
+              </span>
+            </div>
+          </section>
 
           {/* Financial Summary 4-Column Grid */}
           <section className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6">
@@ -387,7 +441,7 @@ export default function Dashboard({ setIsAuthenticated }) {
               <div className="space-y-1">
                 <p className="text-xs font-bold text-muted uppercase tracking-wider">Total Income</p>
                 <p className="text-3xl font-extrabold tracking-tight text-income">
-                  {currency.symbol}{(stats?.totalIncome || 0).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                  <CountUp prefix={currency.symbol} value={stats?.totalIncome || 0} />
                 </p>
                 <p className="text-xs text-muted font-medium mt-1">{stats?.incomeCount || 0} deposits</p>
               </div>
@@ -403,7 +457,7 @@ export default function Dashboard({ setIsAuthenticated }) {
               <div className="space-y-1">
                 <p className="text-xs font-bold text-muted uppercase tracking-wider">Total Expenses</p>
                 <p className="text-3xl font-extrabold tracking-tight text-expense">
-                  {currency.symbol}{(stats?.totalExpenses || 0).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                  <CountUp prefix={currency.symbol} value={stats?.totalExpenses || 0} />
                 </p>
                 <p className="text-xs text-muted font-medium mt-1">{stats?.expenseCount || 0} bills</p>
               </div>
@@ -419,7 +473,7 @@ export default function Dashboard({ setIsAuthenticated }) {
               <div className="space-y-1">
                 <p className="text-xs font-bold text-muted uppercase tracking-wider">Current Balance</p>
                 <p className="text-3xl font-extrabold tracking-tight text-balance">
-                  {currency.symbol}{(stats?.balance || 0).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                  <CountUp prefix={currency.symbol} value={stats?.balance || 0} />
                 </p>
                 <p className="text-xs text-muted font-medium mt-1">Net savings</p>
               </div>
@@ -435,7 +489,7 @@ export default function Dashboard({ setIsAuthenticated }) {
               <div className="space-y-1">
                 <p className="text-xs font-bold text-muted uppercase tracking-wider">Estimated In-Hand</p>
                 <p className="text-3xl font-extrabold tracking-tight text-in-hand">
-                  {currency.symbol}{(stats?.estimatedInHand || 0).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                  <CountUp prefix={currency.symbol} value={stats?.estimatedInHand || 0} />
                 </p>
                 <p className="text-xs text-muted font-medium mt-1">After salary + stats</p>
               </div>
@@ -499,7 +553,17 @@ export default function Dashboard({ setIsAuthenticated }) {
               {monthlyData.length > 0 ? (
                 <div className="h-[300px] w-full">
                   <ResponsiveContainer width="100%" height="100%">
-                    <LineChart data={monthlyData} margin={{ left: -10, right: 10, top: 10 }}>
+                    <AreaChart data={monthlyData} margin={{ left: -10, right: 10, top: 10 }}>
+                      <defs>
+                        <linearGradient id="incomeGrad" x1="0" y1="0" x2="0" y2="1">
+                          <stop offset="5%" stopColor="#10b981" stopOpacity={0.35} />
+                          <stop offset="95%" stopColor="#10b981" stopOpacity={0} />
+                        </linearGradient>
+                        <linearGradient id="expenseGrad" x1="0" y1="0" x2="0" y2="1">
+                          <stop offset="5%" stopColor="#ef4444" stopOpacity={0.35} />
+                          <stop offset="95%" stopColor="#ef4444" stopOpacity={0} />
+                        </linearGradient>
+                      </defs>
                       <CartesianGrid strokeDasharray="3 3" stroke="var(--border-color)" opacity={0.3} />
                       <XAxis dataKey="month" stroke="var(--text-muted)" fontSize={11} />
                       <YAxis stroke="var(--text-muted)" fontSize={11} />
@@ -508,9 +572,9 @@ export default function Dashboard({ setIsAuthenticated }) {
                         itemStyle={{ color: 'var(--text-main)' }} 
                         labelStyle={{ color: 'var(--text-main)' }} 
                       />
-                      <Line type="monotone" dataKey="income" stroke="#10b981" strokeWidth={3} dot={{ fill: '#10b981', strokeWidth: 2, r: 4 }} activeDot={{ r: 6 }} />
-                      <Line type="monotone" dataKey="expense" stroke="#ef4444" strokeWidth={3} dot={{ fill: '#ef4444', strokeWidth: 2, r: 4 }} activeDot={{ r: 6 }} />
-                    </LineChart>
+                      <Area type="monotone" dataKey="income" stroke="#10b981" strokeWidth={2.5} fillOpacity={1} fill="url(#incomeGrad)" animationDuration={300} />
+                      <Area type="monotone" dataKey="expense" stroke="#ef4444" strokeWidth={2.5} fillOpacity={1} fill="url(#expenseGrad)" animationDuration={300} />
+                    </AreaChart>
                   </ResponsiveContainer>
                 </div>
               ) : (
@@ -548,7 +612,10 @@ export default function Dashboard({ setIsAuthenticated }) {
                       return (
                         <div key={goal.id} className="space-y-1.5">
                           <div className="flex justify-between text-sm">
-                            <span className="font-semibold text-main">{goal.category}</span>
+                            <span className="font-semibold text-main inline-flex items-center gap-1.5">
+                              <span>{getCategoryMeta(goal.category, customCategories).icon}</span>
+                              <span>{goal.category}</span>
+                            </span>
                             <span className="text-muted font-medium text-xs">
                               {currency.symbol}{goal.spent.toFixed(0)} / {currency.symbol}{goal.limit.toFixed(0)}
                             </span>
@@ -603,8 +670,8 @@ export default function Dashboard({ setIsAuthenticated }) {
                               ? 'bg-income/10 text-income'
                               : 'bg-expense/10 text-expense'
                             }`}>
-                            <span className="text-sm font-bold">
-                              {t.type === 'income' ? '↑' : '↓'}
+                            <span className="text-base">
+                              {getCategoryMeta(t.category, customCategories).icon}
                             </span>
                           </div>
                           <div>

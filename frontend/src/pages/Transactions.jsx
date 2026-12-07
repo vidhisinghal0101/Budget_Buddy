@@ -1,9 +1,11 @@
-import { useState, useEffect } from 'react'
+import { useState, useEffect, useRef } from 'react'
 import { useNavigate } from 'react-router-dom'
 import API_URL from '../config/api'
 import { useTheme } from '../context/ThemeContext'
 import { useToast } from '../context/ToastContext'
 import { getCache, setCache } from '../utils/cache'
+import CategoryBadge from '../components/CategoryBadge'
+import { ListSkeleton } from '../components/Skeletons'
 
 export default function Transactions({ setIsAuthenticated }) {
   const navigate = useNavigate()
@@ -20,6 +22,7 @@ export default function Transactions({ setIsAuthenticated }) {
   const [deleteId, setDeleteId] = useState(null)
   const [isRecurring, setIsRecurring] = useState(false)
   const [frequency, setFrequency] = useState('monthly')
+  const searchInputRef = useRef(null)
 
   // Filters
   const [search, setSearch] = useState('')
@@ -52,6 +55,26 @@ export default function Transactions({ setIsAuthenticated }) {
   useEffect(() => {
     fetchCustomCategories()
     fetchRecurringRules()
+  }, [])
+
+  // Keyboard shortcuts: '/' focuses search, 'N' opens Add Transaction
+  useEffect(() => {
+    const onKeyDown = (e) => {
+      const tag = e.target?.tagName?.toLowerCase()
+      if (tag === 'input' || tag === 'textarea' || tag === 'select' || e.metaKey || e.ctrlKey) return
+      if (e.key === '/') {
+        e.preventDefault()
+        searchInputRef.current?.focus()
+      } else if (e.key === 'n' || e.key === 'N') {
+        e.preventDefault()
+        setEditingId(null)
+        setIsRecurring(false)
+        setFormData({ name: '', amount: '', type: 'expense', category: '', description: '' })
+        setShowModal(true)
+      }
+    }
+    window.addEventListener('keydown', onKeyDown)
+    return () => window.removeEventListener('keydown', onKeyDown)
   }, [])
 
   const fetchCustomCategories = async () => {
@@ -296,17 +319,7 @@ export default function Transactions({ setIsAuthenticated }) {
     <div className="min-h-screen pb-16">
 
       {loading ? (
-        <main className="max-w-7xl mx-auto px-6 lg:px-8 pt-20">
-          <div className="flex flex-col items-center justify-center h-[50vh] space-y-5">
-            <div className="relative w-16 h-16">
-              <div className="absolute inset-0 rounded-full border-4 border-primary/20 animate-pulse"></div>
-              <div className="absolute inset-0 rounded-full border-4 border-t-primary border-r-transparent border-b-transparent border-l-transparent animate-spin"></div>
-            </div>
-            <p className="text-muted text-sm font-semibold tracking-wide animate-pulse">
-              Loading transactions...
-            </p>
-          </div>
-        </main>
+        <ListSkeleton cards={4} />
       ) : (
         <main className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8">
         {/* Stats Cards */}
@@ -335,8 +348,9 @@ export default function Transactions({ setIsAuthenticated }) {
         <div className="glass-card p-6 mb-6">
           <div className="grid grid-cols-1 md:grid-cols-4 gap-4 mb-4">
             <input
+              ref={searchInputRef}
               type="text"
-              placeholder="Search transactions..."
+              placeholder="Search transactions... (Press /)"
               value={search}
               onChange={(e) => setSearch(e.target.value)}
               className="px-4 py-2 border border-main rounded-lg bg-white text-gray-900 focus:ring-2 focus:ring-primary focus:border-transparent outline-none transition-all"
@@ -412,43 +426,71 @@ export default function Transactions({ setIsAuthenticated }) {
 
         {/* Transactions Table */}
         <div className="glass-card overflow-hidden">
-          <div className="overflow-x-auto">
-            <table className="w-full">
-              <thead className="bg-bg-main border-b border-main">
-                <tr>
-                  <th className="px-6 py-4 text-left text-sm font-semibold text-muted tracking-wide">Name</th>
-                  <th className="px-6 py-4 text-left text-sm font-semibold text-muted tracking-wide">Amount</th>
-                  <th className="px-6 py-4 text-left text-sm font-semibold text-muted tracking-wide">Type</th>
-                  <th className="px-6 py-4 text-left text-sm font-semibold text-muted tracking-wide">Category</th>
-                  <th className="px-6 py-4 text-left text-sm font-semibold text-muted tracking-wide">Date</th>
-                  <th className="px-6 py-4 text-left text-sm font-semibold text-muted tracking-wide">Actions</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-main text-sm">
-                {transactions.map(t => (
-                  <tr key={t.id} className="hover:bg-bg-main transition-colors">
-                    <td className="px-6 py-4 text-sm font-medium text-main">{t.name}</td>
-                    <td className={`px-6 py-4 text-sm font-semibold tabular-nums ${t.type === 'income' ? 'text-income' : 'text-expense'}`}>
-                      {currency.symbol}{t.amount.toFixed(2)}
-                    </td>
-                    <td className="px-6 py-4">
-                      <span className={`px-2.5 py-1 rounded-full text-sm font-medium capitalize ${t.type === 'income' ? 'bg-income/10 text-income' : 'bg-expense/10 text-expense'}`}>
-                        {t.type}
-                      </span>
-                    </td>
-                    <td className="px-6 py-4 text-sm font-medium text-main">{t.category}</td>
-                    <td className="px-6 py-4 text-sm font-medium text-muted tabular-nums">{new Date(t.date).toLocaleDateString()}</td>
-                    <td className="px-6 py-4 text-sm">
-                      <div className="inline-flex items-center gap-4">
-                        <button onClick={() => handleEdit(t)} className="text-blue-500 hover:text-blue-700 transition-colors font-medium">Edit</button>
-                        <button onClick={() => handleDelete(t.id)} className="text-red-500 hover:text-red-700 transition-colors font-medium">Delete</button>
-                      </div>
-                    </td>
+          {transactions.length === 0 ? (
+            <div className="p-12 text-center space-y-4">
+              <div className="w-16 h-16 bg-primary/10 rounded-2xl flex items-center justify-center mx-auto text-2xl">
+                🧾
+              </div>
+              <div>
+                <h3 className="text-lg font-bold text-main">No Transactions Found</h3>
+                <p className="text-sm text-muted mt-1">
+                  {search || typeFilter || categoryFilter ? 'Try adjusting your filters or search query.' : 'Log your first income or expense to get started.'}
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => {
+                  setEditingId(null)
+                  setIsRecurring(false)
+                  setFormData({ name: '', amount: '', type: 'expense', category: '', description: '' })
+                  setShowModal(true)
+                }}
+                className="px-5 py-2.5 bg-primary text-white rounded-xl font-bold text-sm shadow-lg shadow-primary/20 hover:opacity-90 transition-all"
+              >
+                + Add Transaction
+              </button>
+            </div>
+          ) : (
+            <div className="overflow-x-auto">
+              <table className="w-full">
+                <thead className="bg-bg-main border-b border-main">
+                  <tr>
+                    <th className="px-6 py-4 text-left text-sm font-semibold text-muted tracking-wide">Name</th>
+                    <th className="px-6 py-4 text-left text-sm font-semibold text-muted tracking-wide">Amount</th>
+                    <th className="px-6 py-4 text-left text-sm font-semibold text-muted tracking-wide">Type</th>
+                    <th className="px-6 py-4 text-left text-sm font-semibold text-muted tracking-wide">Category</th>
+                    <th className="px-6 py-4 text-left text-sm font-semibold text-muted tracking-wide">Date</th>
+                    <th className="px-6 py-4 text-left text-sm font-semibold text-muted tracking-wide">Actions</th>
                   </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
+                </thead>
+                <tbody className="divide-y divide-main text-sm">
+                  {transactions.map(t => (
+                    <tr key={t.id} className="hover:bg-bg-main transition-colors">
+                      <td className="px-6 py-4 text-sm font-medium text-main">{t.name}</td>
+                      <td className={`px-6 py-4 text-sm font-semibold tabular-nums ${t.type === 'income' ? 'text-income' : 'text-expense'}`}>
+                        {currency.symbol}{t.amount.toFixed(2)}
+                      </td>
+                      <td className="px-6 py-4">
+                        <span className={`px-2.5 py-1 rounded-full text-sm font-medium capitalize ${t.type === 'income' ? 'bg-income/10 text-income' : 'bg-expense/10 text-expense'}`}>
+                          {t.type}
+                        </span>
+                      </td>
+                      <td className="px-6 py-4 text-sm font-medium text-main">
+                        <CategoryBadge category={t.category} customCategories={customCategories} />
+                      </td>
+                      <td className="px-6 py-4 text-sm font-medium text-muted tabular-nums">{new Date(t.date).toLocaleDateString()}</td>
+                      <td className="px-6 py-4 text-sm">
+                        <div className="inline-flex items-center gap-4">
+                          <button onClick={() => handleEdit(t)} className="text-blue-500 hover:text-blue-700 transition-colors font-medium">Edit</button>
+                          <button onClick={() => handleDelete(t.id)} className="text-red-500 hover:text-red-700 transition-colors font-medium">Delete</button>
+                        </div>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
         </div>
 
         {/* Pagination */}

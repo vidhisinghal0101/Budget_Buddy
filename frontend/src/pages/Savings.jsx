@@ -4,6 +4,7 @@ import API_URL from '../config/api'
 import { useTheme } from '../context/ThemeContext'
 import { useToast } from '../context/ToastContext'
 import { getCache, setCache } from '../utils/cache'
+import { ListSkeleton } from '../components/Skeletons'
 
 export default function Savings({ setIsAuthenticated }) {
   const { showToast } = useToast()
@@ -209,17 +210,7 @@ export default function Savings({ setIsAuthenticated }) {
     <div className="min-h-screen pb-16">
 
       {loading ? (
-        <main className="max-w-7xl mx-auto px-6 lg:px-8 pt-20">
-          <div className="flex flex-col items-center justify-center h-[50vh] space-y-5">
-            <div className="relative w-16 h-16">
-              <div className="absolute inset-0 rounded-full border-4 border-primary/20 animate-pulse"></div>
-              <div className="absolute inset-0 rounded-full border-4 border-t-primary border-r-transparent border-b-transparent border-l-transparent animate-spin"></div>
-            </div>
-            <p className="text-muted text-sm font-semibold tracking-wide animate-pulse">
-              Loading savings vaults...
-            </p>
-          </div>
-        </main>
+        <ListSkeleton cards={3} />
       ) : (
         <main className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pt-10 pb-20 animate-fade-in-up">
         <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center mb-8 gap-4">
