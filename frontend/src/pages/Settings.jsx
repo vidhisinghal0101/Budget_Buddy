@@ -29,6 +29,11 @@ export default function Settings({ setIsAuthenticated }) {
   const [salary, setSalary] = useState(cachedSettings?.salary || '');
   const [savingProfile, setSavingProfile] = useState(false);
 
+  // Security PIN state
+  const [currentPassword, setCurrentPassword] = useState('');
+  const [newPin, setNewPin] = useState('');
+  const [savingPin, setSavingPin] = useState(false);
+
   // Custom Categories state
   const [categories, setCategories] = useState(cachedSettings?.categories || []);
   const [catName, setCatName] = useState('');
@@ -243,7 +248,7 @@ export default function Settings({ setIsAuthenticated }) {
             <p className="text-secondary mt-1">Manage your personal details and custom categories.</p>
           </div>
 
-          <div className="grid grid-cols-1 gap-8">
+          <div className="grid grid-cols-1 lg:grid-cols-2 gap-8">
             {/* Profile Details */}
             <section className="glass-card p-6 sm:p-8 space-y-6">
               <div>
@@ -282,6 +287,48 @@ export default function Settings({ setIsAuthenticated }) {
                   className="w-full bg-primary hover:bg-primary-hover text-white py-3 rounded-xl font-bold text-sm shadow-lg shadow-primary/20 transition-all disabled:opacity-60"
                 >
                   {savingProfile ? 'Saving...' : 'Save Profile'}
+                </button>
+              </form>
+            </section>
+
+            {/* Security / Recovery PIN */}
+            <section className="glass-card p-6 sm:p-8 space-y-6">
+              <div>
+                <h2 className="text-xl font-bold text-main">Recovery PIN</h2>
+                <p className="text-xs text-muted mt-1">Update the 4-digit PIN used for password recovery.</p>
+              </div>
+
+              <form onSubmit={handleUpdatePin} className="space-y-4">
+                <div>
+                  <label className="block text-xs font-bold text-muted uppercase tracking-wider mb-1.5">Current Password</label>
+                  <input
+                    type="password"
+                    value={currentPassword}
+                    onChange={(e) => setCurrentPassword(e.target.value)}
+                    placeholder="Enter current password"
+                    required
+                    className="w-full px-4 py-3 border border-main rounded-xl bg-white text-gray-900 focus:ring-2 focus:ring-primary outline-none text-sm"
+                  />
+                </div>
+                <div>
+                  <label className="block text-xs font-bold text-muted uppercase tracking-wider mb-1.5">New 4-Digit PIN</label>
+                  <input
+                    type="password"
+                    inputMode="numeric"
+                    maxLength={4}
+                    value={newPin}
+                    onChange={(e) => setNewPin(e.target.value.replace(/\D/g, '').slice(0, 4))}
+                    placeholder="••••"
+                    required
+                    className="w-full px-4 py-3 border border-main rounded-xl bg-white text-gray-900 text-center text-xl tracking-[0.75em] focus:ring-2 focus:ring-primary outline-none"
+                  />
+                </div>
+                <button
+                  type="submit"
+                  disabled={savingPin || newPin.length !== 4}
+                  className="w-full bg-primary hover:bg-primary-hover text-white py-3 rounded-xl font-bold text-sm shadow-lg shadow-primary/20 transition-all disabled:opacity-60"
+                >
+                  {savingPin ? 'Updating PIN...' : 'Update Recovery PIN'}
                 </button>
               </form>
             </section>

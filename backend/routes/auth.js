@@ -1,13 +1,12 @@
 import express from 'express';
-import crypto from 'crypto';
 import bcrypt from 'bcrypt';
 import jwt from 'jsonwebtoken';
 import rateLimit from 'express-rate-limit';
 import { prisma } from '../prisma/db.js';
 import { authenticateToken } from '../middleware/auth.js';
-import { sendOtpEmail } from '../utils/mailer.js';
 
 const router = express.Router();
+const getJwtSecret = () => process.env.JWT_SECRET || 'budget-buddy-fallback-jwt-secret-2024';
 
 const normalizeEmail = (email) => (typeof email === 'string' ? email.trim().toLowerCase() : '');
 
@@ -53,7 +52,7 @@ router.post('/signup', async (req, res) => {
     }
 
     if (!pin || !/^\d{4}$/.test(pin)) {
-      // PIN is optional now that Email OTP is used for recovery
+      return res.status(400).json({ error: 'A 4-digit PIN is required' });
     }
 
     const existingUser = await prisma.user.findUnique({ where: { email: normalizedEmail } });
@@ -62,7 +61,7 @@ router.post('/signup', async (req, res) => {
     }
 
     const hashedPassword = await bcrypt.hash(password, 10);
-    const hashedPin = pin && /^\d{4}$/.test(pin) ? await bcrypt.hash(pin, 10) : null;
+    const hashedPin = await bcrypt.hash(pin, 10);
 
     const user = await prisma.user.create({
       data: {
@@ -73,7 +72,7 @@ router.post('/signup', async (req, res) => {
       }
     });
 
-    const token = jwt.sign({ userId: user.id }, process.env.JWT_SECRET, { expiresIn: '7d' });
+    const token = jwt.sign({ userId: user.id }, getJwtSecret(), { expiresIn: '7d' });
     res.cookie('bb_token', token, getCookieOptions());
 
     res.status(201).json({
@@ -112,7 +111,7 @@ router.post('/login', loginLimiter, async (req, res) => {
       return res.status(401).json({ error: 'Incorrect password' });
     }
 
-    const token = jwt.sign({ userId: user.id }, process.env.JWT_SECRET, { expiresIn: '7d' });
+    const token = jwt.sign({ userId: user.id }, getJwtSecret(), { expiresIn: '7d' });
     res.cookie('bb_token', token, getCookieOptions());
 
     res.json({
@@ -310,138 +309,6 @@ router.post('/reset-password-pin', pinLimiter, async (req, res) => {
     res.json({ message: 'Password reset successfully' });
   } catch (error) {
     console.error('Reset password error:', error);
-    res.status(500).json({ error: 'Server error' });
-  }
-});
-
-// POST /api/auth/send-email-otp
-// Sends a 6-digit OTP to the user's registered email as a backup if they forgot their PIN
-router.post('/send-email-otp', pinLimiter, async (req, res) => {
-  try {
-    const normalizedEmail = normalizeEmail(req.body.email);
-    if (!normalizedEmail) {
-      return res.status(400).json({ error: 'Email is required' });
-    }
-
-    const user = await prisma.user.findUnique({ where: { email: normalizedEmail } });
-    if (!user) {
-      return res.status(404).json({ error: 'User does not exist' });
-    }
-
-    const otp = String(crypto.randomInt(100000, 1000000));
-    const hashedOtp = await bcrypt.hash(otp, 10);
-    const expiresAt = new Date(Date.now() + 10 * 60 * 1000); // 10 minutes
-
-    await prisma.user.update({
-      where: { email: normalizedEmail },
-      data: {
-        resetPasswordToken: hashedOtp,
-        resetPasswordExpires: expiresAt
-      }
-    });
-
-    const { previewUrl } = await sendOtpEmail(user.email, otp, user.name);
-
-    res.json({
-      message: '6-digit OTP sent to your email',
-      ...(previewUrl ? { previewUrl } : {})
-    });
-  } catch (error) {
-    console.error('Send email OTP error:', error);
-    res.status(500).json({ error: 'Failed to send OTP email. Check email configuration.' });
-  }
-});
-
-// POST /api/auth/verify-email-otp
-router.post('/verify-email-otp', pinLimiter, async (req, res) => {
-  try {
-    const { otp } = req.body;
-    const normalizedEmail = normalizeEmail(req.body.email);
-
-    if (!normalizedEmail || !otp) {
-      return res.status(400).json({ error: 'Email and OTP are required' });
-    }
-
-    if (!/^\d{6}$/.test(otp)) {
-      return res.status(400).json({ error: 'OTP must be exactly 6 digits' });
-    }
-
-    const user = await prisma.user.findUnique({ where: { email: normalizedEmail } });
-    if (!user || !user.resetPasswordToken || !user.resetPasswordExpires) {
-      return res.status(400).json({ error: 'No active OTP found. Please request a new one.' });
-    }
-
-    if (new Date() > new Date(user.resetPasswordExpires)) {
-      return res.status(400).json({ error: 'OTP has expired. Please request a new one.' });
-    }
-
-    const isValidOtp = await bcrypt.compare(otp, user.resetPasswordToken);
-    if (!isValidOtp) {
-      return res.status(401).json({ error: 'Incorrect OTP' });
-    }
-
-    res.json({ message: 'OTP verified' });
-  } catch (error) {
-    console.error('Verify email OTP error:', error);
-    res.status(500).json({ error: 'Server error' });
-  }
-});
-
-// POST /api/auth/reset-password-otp
-router.post('/reset-password-otp', pinLimiter, async (req, res) => {
-  try {
-    const { otp, newPassword, newPin } = req.body;
-    const normalizedEmail = normalizeEmail(req.body.email);
-
-    if (!normalizedEmail || !otp || !newPassword) {
-      return res.status(400).json({ error: 'Email, OTP, and new password are required' });
-    }
-
-    if (!/^\d{6}$/.test(otp)) {
-      return res.status(400).json({ error: 'OTP must be exactly 6 digits' });
-    }
-
-    if (newPassword.length < 6) {
-      return res.status(400).json({ error: 'Password must be at least 6 characters' });
-    }
-
-    if (newPin !== undefined && newPin !== '' && !/^\d{4}$/.test(newPin)) {
-      return res.status(400).json({ error: 'New PIN must be exactly 4 digits' });
-    }
-
-    const user = await prisma.user.findUnique({ where: { email: normalizedEmail } });
-    if (!user || !user.resetPasswordToken || !user.resetPasswordExpires) {
-      return res.status(400).json({ error: 'No active OTP found. Please request a new one.' });
-    }
-
-    if (new Date() > new Date(user.resetPasswordExpires)) {
-      return res.status(400).json({ error: 'OTP has expired. Please request a new one.' });
-    }
-
-    const isValidOtp = await bcrypt.compare(otp, user.resetPasswordToken);
-    if (!isValidOtp) {
-      return res.status(401).json({ error: 'Incorrect OTP' });
-    }
-
-    const hashedPassword = await bcrypt.hash(newPassword, 10);
-    const updateData = {
-      password: hashedPassword,
-      resetPasswordToken: null,
-      resetPasswordExpires: null
-    };
-
-    if (newPin && /^\d{4}$/.test(newPin)) {
-      updateData.pin = await bcrypt.hash(newPin, 10);
-    }
-
-    await prisma.user.update({
-      where: { email: normalizedEmail },
-      data: updateData
-    });
-
-    res.json({ message: 'Password reset successfully' });
-  } catch (error) {
-    console.error('Reset password OTP error:', error);
     res.status(500).json({ error: 'Server error' });
   }
 });

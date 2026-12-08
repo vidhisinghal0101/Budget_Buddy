@@ -2,63 +2,39 @@ import { useState } from 'react'
 import { useNavigate, Link } from 'react-router-dom'
 import API_URL from '../config/api'
 import ThemeToggle from '../components/ThemeToggle'
+import { useToast } from '../context/ToastContext'
 
 const STEPS = [
   { number: 1, label: 'Find Account' },
-  { number: 2, label: 'Verify OTP' },
+  { number: 2, label: 'Verify PIN' },
   { number: 3, label: 'New Password' },
 ]
 
 export default function ForgotPassword() {
+  const { showToast } = useToast()
   const navigate = useNavigate()
   const [step, setStep] = useState(1)
   const [email, setEmail] = useState('')
-  const [otp, setOtp] = useState('')
-  const [previewUrl, setPreviewUrl] = useState('')
+  const [pin, setPin] = useState('')
   const [newPassword, setNewPassword] = useState('')
   const [confirmPassword, setConfirmPassword] = useState('')
   const [error, setError] = useState('')
-  const [info, setInfo] = useState('')
   const [loading, setLoading] = useState(false)
   const [success, setSuccess] = useState(false)
 
   const handleStep1 = async (e) => {
     e.preventDefault()
     setError('')
-    setInfo('')
     setLoading(true)
     try {
-      const res = await fetch(`${API_URL}/api/auth/send-email-otp`, {
+      const res = await fetch(`${API_URL}/api/auth/verify-user`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ email })
       })
       const data = await res.json()
       if (!res.ok) throw new Error(data.error || 'Something went wrong')
-      setPreviewUrl(data.previewUrl || '')
-      setInfo(`We sent a 6-digit OTP to ${email}.`)
       setStep(2)
-    } catch (err) {
-      setError(err.message)
-    } finally {
-      setLoading(false)
-    }
-  }
-
-  const handleResendOtp = async () => {
-    setError('')
-    setInfo('')
-    setLoading(true)
-    try {
-      const res = await fetch(`${API_URL}/api/auth/send-email-otp`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ email })
-      })
-      const data = await res.json()
-      if (!res.ok) throw new Error(data.error || 'Failed to resend OTP')
-      setPreviewUrl(data.previewUrl || '')
-      setInfo('A new 6-digit OTP has been sent to your email.')
     } catch (err) {
       setError(err.message)
     } finally {
@@ -69,16 +45,16 @@ export default function ForgotPassword() {
   const handleStep2 = async (e) => {
     e.preventDefault()
     setError('')
-    if (!/^\d{6}$/.test(otp)) {
-      setError('OTP must be exactly 6 digits')
+    if (!/^\d{4}$/.test(pin)) {
+      setError('PIN must be exactly 4 digits')
       return
     }
     setLoading(true)
     try {
-      const res = await fetch(`${API_URL}/api/auth/verify-email-otp`, {
+      const res = await fetch(`${API_URL}/api/auth/verify-pin`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ email, otp })
+        body: JSON.stringify({ email, pin })
       })
       const data = await res.json()
       if (!res.ok) throw new Error(data.error || 'Something went wrong')
@@ -103,13 +79,14 @@ export default function ForgotPassword() {
     }
     setLoading(true)
     try {
-      const res = await fetch(`${API_URL}/api/auth/reset-password-otp`, {
+      const res = await fetch(`${API_URL}/api/auth/reset-password-pin`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ email, otp, newPassword })
+        body: JSON.stringify({ email, pin, newPassword })
       })
       const data = await res.json()
       if (!res.ok) throw new Error(data.error || 'Something went wrong')
+      showToast('Password reset successfully!')
       setSuccess(true)
     } catch (err) {
       setError(err.message)
@@ -132,7 +109,7 @@ export default function ForgotPassword() {
               </svg>
             </div>
             <h2 className="text-3xl font-bold text-gray-800">Reset Password</h2>
-            <p className="text-gray-500 mt-1 text-sm">Recover your account via Email OTP</p>
+            <p className="text-gray-500 mt-1 text-sm">Recover your account in 3 steps</p>
           </div>
 
           {/* Success state */}
@@ -211,66 +188,43 @@ export default function ForgotPassword() {
                     disabled={loading}
                     className="w-full bg-primary text-white py-3 rounded-xl hover:opacity-90 transition-all font-bold shadow-lg shadow-primary/20 disabled:opacity-50 disabled:cursor-not-allowed"
                   >
-                    {loading ? 'Sending OTP...' : 'Send Email OTP'}
+                    {loading ? 'Checking...' : 'Continue'}
                   </button>
                 </form>
               )}
 
-              {/* Step 2 — Enter 6-digit Email OTP */}
+              {/* Step 2 — Enter PIN */}
               {step === 2 && (
                 <form onSubmit={handleStep2} className="space-y-4">
-                  {info && (
-                    <div className="bg-emerald-50 border border-emerald-200 text-emerald-700 px-4 py-2.5 rounded-lg text-xs font-medium">
-                      {info}
-                    </div>
-                  )}
-                  {previewUrl && (
-                    <div className="bg-purple-50 border border-purple-200 text-purple-700 px-4 py-2.5 rounded-lg text-xs">
-                      Test mode (no SMTP set):{' '}
-                      <a href={previewUrl} target="_blank" rel="noreferrer" className="underline font-bold">
-                        View OTP Email
-                      </a>
-                    </div>
-                  )}
                   <div>
-                    <label className="block text-sm font-medium text-gray-700 mb-2">Enter 6-digit Email OTP</label>
+                    <label className="block text-sm font-medium text-gray-700 mb-2">Enter your 4-digit Recovery PIN</label>
                     <input
-                      type="text"
+                      type="password"
                       inputMode="numeric"
-                      maxLength={6}
-                      value={otp}
-                      onChange={(e) => setOtp(e.target.value.replace(/\D/g, '').slice(0, 6))}
-                      className="w-full px-4 py-3 border border-gray-300 rounded-lg focus:ring-2 focus:ring-primary focus:border-transparent outline-none transition tracking-[0.5em] text-center text-2xl text-gray-900"
-                      placeholder="••••••"
+                      maxLength={4}
+                      value={pin}
+                      onChange={(e) => setPin(e.target.value.replace(/\D/g, '').slice(0, 4))}
+                      className="w-full px-4 py-3 border border-gray-300 rounded-lg focus:ring-2 focus:ring-primary focus:border-transparent outline-none transition tracking-widest text-center text-2xl text-gray-900"
+                      placeholder="••••"
                       required
                       autoFocus
                     />
-                    <div className="flex justify-between items-center mt-2">
-                      <p className="text-xs text-gray-400">Expires in 10 minutes</p>
-                      <button
-                        type="button"
-                        onClick={handleResendOtp}
-                        disabled={loading}
-                        className="text-xs font-semibold text-primary hover:opacity-80 disabled:opacity-50"
-                      >
-                        Resend OTP
-                      </button>
-                    </div>
+                    <p className="text-xs text-gray-400 mt-1">This is the PIN you set when you created your account.</p>
                   </div>
                   <div className="flex gap-3">
                     <button
                       type="button"
-                      onClick={() => { setStep(1); setError(''); setInfo(''); setOtp('') }}
+                      onClick={() => { setStep(1); setError(''); setPin('') }}
                       className="flex-1 py-3 rounded-xl border border-gray-300 text-gray-600 hover:bg-gray-50 transition font-medium"
                     >
                       Back
                     </button>
                     <button
                       type="submit"
-                      disabled={loading || otp.length !== 6}
+                      disabled={loading || pin.length !== 4}
                       className="flex-1 bg-primary text-white py-3 rounded-xl hover:opacity-90 transition-all font-bold shadow-lg shadow-primary/20 disabled:opacity-50 disabled:cursor-not-allowed"
                     >
-                      {loading ? 'Verifying...' : 'Verify OTP'}
+                      {loading ? 'Verifying...' : 'Verify PIN'}
                     </button>
                   </div>
                 </form>
